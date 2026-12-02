@@ -76,4 +76,36 @@ describe('buildProposalRow', () => {
     expect(row).not.toHaveProperty('status');
     expect(row).not.toHaveProperty('decided_by');
   });
+
+  it('maps an app’s task suggestion: its payload, installation, evidence and key, sourced as an app', () => {
+    const row = buildProposalRow('app:com.example.docket.watcher:triage', 9, {
+      kind: 'task',
+      matterId: 'matter-3',
+      source: 'anything',
+      confidence: 0.8,
+      payload: { name: 'Call the clerk', due_date: '2026-12-10' },
+      app: {
+        installationId: 'inst-1',
+        evidence: [{ label: 'Order', url: 'https://docket.example.com/o/1' }],
+        expiresAt: '2026-12-09T00:00:00.000Z',
+        dedupeKey: 'order-1',
+      },
+    });
+    expect(row).toMatchObject({
+      kind: 'task', source: 'app', installation_id: 'inst-1', dedupe_key: 'order-1',
+      payload: { name: 'Call the clerk', due_date: '2026-12-10' },
+      evidence: [{ label: 'Order', url: 'https://docket.example.com/o/1' }],
+      expires_at: '2026-12-09T00:00:00.000Z',
+    });
+    expect(row).not.toHaveProperty('status');
+  });
+
+  it('keeps an app’s deadline chain in its payload too, so Accept re-validates the same thing', () => {
+    const row = buildProposalRow('app:com.example.docket.watcher:triage', 9, {
+      ...deadlineChain,
+      app: { installationId: 'inst-1' },
+    } as ProposalInput);
+    expect(row.payload).toEqual({ rule_set_id: 'roc-answer', trigger_date: '2026-08-03', trigger_label: 'Service of summons' });
+    expect(row.source).toBe('app');
+  });
 });

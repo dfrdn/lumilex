@@ -61,7 +61,7 @@ function pageRoutes(dir = APP, out: string[] = []): string[] {
 }
 
 /** Pages that came with the map, so had no gate before it. */
-const NEW_PAGES = ['/admin/more', '/finance/more', '/liaison/more', '/liaison/settings', '/liaison/schedule'];
+const NEW_PAGES = ['/admin/more', '/finance/more', '/liaison/more', '/liaison/settings', '/liaison/schedule', '/dashboard/apps', '/liaison/apps', '/dashboard/apps/x', '/dashboard/apps/requests', '/dashboard/apps/internal/new', '/dashboard/apps/catalog', '/dashboard/apps/catalog/x'];
 
 /** Every page whose access differs between the map and before it, for a role: "+" now open, "-" now refused. */
 function replay(): string[] {

@@ -30,7 +30,7 @@ export default async function PortalMatterDetailPage({ params }: Params) {
       clientUserId: session.user.clientUserId,
     }),
     getPortalClientName(session.firmId, session.user.clientId),
-    portalSubjects(getServiceDbForFirm(session.firmId), session.user.clientId),
+    portalSubjects(getServiceDbForFirm(session.firmId), session.firmId, session.user.clientId),
   ]);
   if (!data) notFound();
 

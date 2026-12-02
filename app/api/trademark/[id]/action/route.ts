@@ -9,6 +9,7 @@ import { ABROAD_ACTIONS, EXTENSION_DECISIONS, NATIONAL_ONLY, NOTICE_ACTIONS, rec
 import { designationStart, isAbroad, isNational } from '@/lib/trademark-deadlines';
 import type { TrademarkStatus } from '@/types/notion';
 import { manilaToday } from '@/lib/dates';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 const PROSECUTING: TrademarkStatus[] = ['Pending', 'Pending - OA'];
 
@@ -55,6 +56,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'trademarks');
+  if (notInstalled) return notInstalled;
 
   const validation = await validateBody(req, trademarkActionSchema);
   if (!validation.success) return validation.response;

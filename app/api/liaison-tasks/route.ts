@@ -5,12 +5,15 @@ import {
   getAllLiaisonTasks,
   getLiaisonTasksForPerson,
 } from '@/lib/queries/liaison';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 export async function GET(req: NextRequest) {
   const session = await getSession();
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'liaison');
+  if (notInstalled) return notInstalled;
   const role = session.user.role;
   const me = session.user.notionUserId;
 
@@ -47,6 +50,8 @@ export async function POST(req: NextRequest) {
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'liaison');
+  if (notInstalled) return notInstalled;
   const role = session.user.role;
   if (
     role !== 'chief_liaison_officer' &&

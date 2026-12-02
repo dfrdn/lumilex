@@ -3,7 +3,7 @@
  *  waits for a person. */
 export type Autonomy = 'read_only' | 'propose' | 'disabled';
 
-export type RunTrigger = 'cron' | 'chat' | 'manual' | 'webhook';
+export type RunTrigger = 'cron' | 'chat' | 'manual' | 'webhook' | 'api';
 
 export type RunStatus = 'running' | 'succeeded' | 'failed';
 
@@ -13,6 +13,10 @@ export interface AgentRecord {
   description: string;
   autonomy: Autonomy;
   supervisorPersonId: string | null;
+  /** For an app's agent: the installation whose answer `autonomy` includes. */
+  installationId?: string;
+  /** For an app's agent: the kinds its approved manifest lets it suggest. Nothing else is filed. */
+  proposes?: readonly string[];
 }
 
 /** Token counts from one Claude call, in the shape the SDK reports them. */

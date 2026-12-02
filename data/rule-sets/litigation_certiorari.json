@@ -1,0 +1,37 @@
+{
+  "$schema": "../../public/schemas/rule-set.v1.json",
+  "format": "lumilex.rule-set/1",
+  "id": "litigation_certiorari",
+  "version": "1",
+  "name": "Petition for Certiorari (Rule 65)",
+  "triggerEventLabel": "Date of receipt of assailed order/resolution",
+  "applicableMatterTypes": [
+    "Litigation"
+  ],
+  "sources": [
+    {
+      "instrument": "A.M. No. 19-10-20-SC",
+      "title": "2019 Amendments to the 1997 Rules of Civil Procedure",
+      "url": "https://sc.judiciary.gov.ph/wp-content/uploads/2022/08/2019-rules-of-civil-procedure.pdf"
+    }
+  ],
+  "contributors": [
+    {
+      "name": "Lumilex maintainers"
+    }
+  ],
+  "checkedBy": [],
+  "carriedOverFrom": "RULE_SETS constants",
+  "deadlines": [
+    {
+      "id": "petition_certiorari",
+      "label": "File Petition for Certiorari",
+      "legalBasis": "Rule 65, Sec. 4, 2019 Amended Rules",
+      "daysFromTrigger": 60,
+      "calendarType": "calendar",
+      "entityType": "deliverable",
+      "isReglementary": true,
+      "notes": "60 calendar days from notice. Non-extendable."
+    }
+  ]
+}

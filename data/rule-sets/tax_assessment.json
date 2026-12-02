@@ -1,0 +1,40 @@
+{
+  "$schema": "../../public/schemas/rule-set.v1.json",
+  "format": "lumilex.rule-set/1",
+  "id": "tax_assessment",
+  "version": "1",
+  "name": "Receipt of Final Assessment Notice",
+  "triggerEventLabel": "Date of receipt of Final Assessment Notice (FAN)",
+  "applicableMatterTypes": [
+    "Tax"
+  ],
+  "sources": [
+    {
+      "instrument": "Republic Act No. 8424",
+      "title": "National Internal Revenue Code of 1997"
+    },
+    {
+      "instrument": "Revenue Regulations No. 12-99",
+      "title": "Revenue Regulations No. 12-99"
+    }
+  ],
+  "contributors": [
+    {
+      "name": "Lumilex maintainers"
+    }
+  ],
+  "checkedBy": [],
+  "carriedOverFrom": "RULE_SETS constants",
+  "deadlines": [
+    {
+      "id": "tax_protest",
+      "label": "File Administrative Protest",
+      "legalBasis": "NIRC Sec. 228; RR No. 12-99",
+      "daysFromTrigger": 30,
+      "calendarType": "calendar",
+      "entityType": "deliverable",
+      "isReglementary": true,
+      "notes": "30 days from receipt of FAN. Failure renders assessment final and executory."
+    }
+  ]
+}

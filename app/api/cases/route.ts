@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto';
 import { NextResponse } from 'next/server';
 import { getSession } from '@/lib/session';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 import { getSupabaseServerAuthClient } from '@/lib/supabase-server';
 import { caseCreateSchema, validateBody } from '@/lib/validation';
 import { logAudit, getClientIP } from '@/lib/audit';
@@ -14,6 +15,8 @@ export async function POST(req: Request) {
   const session = await getSession();
   const refused = refuseCaseWrite(session);
   if (refused) return refused;
+  const notInstalled = await refuseUnlessAppInstalled(session!.firmId, 'cases');
+  if (notInstalled) return notInstalled;
 
   const validation = await validateBody(req, caseCreateSchema);
   if (!validation.success) return validation.response;

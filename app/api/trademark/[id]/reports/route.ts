@@ -12,6 +12,7 @@ import { TRADEMARK_SELECT, rowToTrademark } from '@/lib/trademark-row';
 import { readReportUploads } from '@/lib/trademarks/client-report-server';
 import { findMarkStatusReport, markStatusReportSent } from '@/lib/trademarks/report-deliverable';
 import { filedOnDay } from '@/lib/deliverable-status';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 const ALLOWED_ROLES = new Set(['admin', 'lawyer', 'partner', 'super_user']);
 
@@ -25,6 +26,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'trademarks');
+  if (notInstalled) return notInstalled;
   const { id } = await params;
 
   const supabase = getServiceDbForFirm(session.firmId);
@@ -96,6 +99,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'trademarks');
+  if (notInstalled) return notInstalled;
   if (!ALLOWED_ROLES.has(session.user.role ?? '')) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }

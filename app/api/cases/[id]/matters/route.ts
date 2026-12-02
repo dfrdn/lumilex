@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getSession } from '@/lib/session';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 import { getSupabaseServerAuthClient } from '@/lib/supabase-server';
 import { caseMatterLinkSchema, validateBody } from '@/lib/validation';
 import { logAudit, getClientIP } from '@/lib/audit';
@@ -15,6 +16,8 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   const session = await getSession();
   const refused = refuseCaseWrite(session);
   if (refused) return refused;
+  const notInstalled = await refuseUnlessAppInstalled(session!.firmId, 'cases');
+  if (notInstalled) return notInstalled;
   const { id } = await params;
 
   const validation = await validateBody(req, caseMatterLinkSchema);
@@ -55,6 +58,8 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
   const session = await getSession();
   const refused = refuseCaseWrite(session);
   if (refused) return refused;
+  const notInstalled = await refuseUnlessAppInstalled(session!.firmId, 'cases');
+  if (notInstalled) return notInstalled;
   const { id } = await params;
 
   const validation = await validateBody(req, unlinkSchema);

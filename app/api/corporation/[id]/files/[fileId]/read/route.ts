@@ -6,6 +6,7 @@ import { isPathUnder } from '@/lib/storage/upload-path';
 import { refuseIfDisabled } from '@/lib/ai/gate';
 import { isExtractable } from '@/lib/ai/corporation-doc-extract';
 import { readDocument } from '@/lib/corporations/read-document';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 /**
  * POST /api/corporation/[id]/files/[fileId]/read
@@ -22,6 +23,8 @@ import { readDocument } from '@/lib/corporations/read-document';
 export async function POST(_req: Request, { params }: { params: Promise<{ id: string; fileId: string }> }) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
   const { id, fileId } = await params;
 
   const refused = await refuseIfDisabled(session.firmId, 'ai_analysis');

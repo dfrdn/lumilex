@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import { requireRouteAccess } from '@/lib/nav/guard';
+import { requireEntityAppInstalled } from '@/lib/apps/gate';
 
 import TaskDetail from '@/components/detail/TaskDetail';
 import MeetingDetail from '@/components/detail/MeetingDetail';
@@ -39,6 +40,7 @@ export default async function AdminDetailEmbed({
   const role = session.user.role;
 
   if (!VALID_ENTITIES.has(entity)) notFound();
+  await requireEntityAppInstalled(session.firmId, entity);
 
   // Trademarks need server-side data fetch + signed storage URLs (the
   // existing TrademarkDetail expects them as props, unlike the other

@@ -4,6 +4,7 @@ import { getServiceDbForFirm, firmStoragePath } from '@/lib/tenancy/service-db';
 import { signStoragePaths } from '@/lib/storage-sign';
 import { rowToTrademarkFile } from '@/lib/trademark-row';
 import { isTrademarkFileStep, uuidSchema } from '@/lib/validation';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 const MAX_BYTES = 25 * 1024 * 1024; // 25 MB
 
@@ -13,6 +14,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'trademarks');
+  if (notInstalled) return notInstalled;
   const { id } = await params;
   const supabase = getServiceDbForFirm(session.firmId);
   const { data, error } = await supabase
@@ -55,6 +58,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'trademarks');
+  if (notInstalled) return notInstalled;
   const { id } = await params;
   const body = await req.json().catch(() => null);
   if (!body || typeof body !== 'object') {
@@ -150,6 +155,8 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'trademarks');
+  if (notInstalled) return notInstalled;
   const { id } = await params;
   const fileId = Number(new URL(req.url).searchParams.get('fileId'));
   if (!fileId) return NextResponse.json({ error: 'fileId required' }, { status: 400 });

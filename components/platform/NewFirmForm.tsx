@@ -348,7 +348,7 @@ export default function NewFirmForm({ fontSets, featureKeys, defaultFontSet }: P
 
       <Panel
         title="Entitlements"
-        description="What the firm is signed up for — level one of three. Every integration row is still written disabled, so nothing here switches anything on."
+        description="What the firm is signed up for beyond the practice areas, which every firm gets installed. Nothing here switches anything on: a partner installs each one from Apps."
       >
         <div className="space-y-2">
           {featureKeys.map((key) => (

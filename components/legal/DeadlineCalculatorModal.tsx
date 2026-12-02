@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { Scale, ChevronRight, Calendar, AlertTriangle, BookOpen, Check, X, Loader2 } from 'lucide-react';
 import DatePickerInput from '@/components/DatePickerInput';
 import { parseRuleCitations, sectionHref } from '@/lib/rules/model';
+import { useFeature } from '@/components/FeatureProvider';
 import type { RuleSet } from '@/lib/legal/court-rules';
 import { addDays } from '@/lib/dates';
 
@@ -44,6 +45,7 @@ export default function DeadlineCalculatorModal({ open, onClose, matterId, matte
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
   const backdropRef = useRef<HTMLDivElement>(null);
+  const library = useFeature('library');
 
   const [allRuleSets, setAllRuleSets] = useState<RuleSet[]>([]);
 
@@ -257,6 +259,11 @@ export default function DeadlineCalculatorModal({ open, onClose, matterId, matte
                         <p className="text-xs text-[var(--text-muted)] mt-0.5">
                           {rs.triggerEventLabel}
                         </p>
+                        {rs.source && (
+                          <p className="text-[10px] font-medium uppercase tracking-wide text-[var(--text-muted)] mt-1">
+                            {rs.source === 'content' ? 'Comes with Lumilex' : 'Your firm’s own'}
+                          </p>
+                        )}
                         <p className="text-[10px] text-[var(--text-muted)] mt-1">
                           {rs.deadlines.length} deadline{rs.deadlines.length !== 1 ? 's' : ''}: {rs.deadlines.map((d) => d.label).join(', ')}
                         </p>
@@ -349,7 +356,7 @@ export default function DeadlineCalculatorModal({ open, onClose, matterId, matte
                         </span>
                       )}
                       {dl.legalBasis && (() => {
-                        const cite = parseRuleCitations(dl.legalBasis)[0];
+                        const cite = library ? parseRuleCitations(dl.legalBasis)[0] : undefined;
                         const cls = 'inline-flex items-center gap-1 text-[10px] text-[var(--text-muted)]';
                         return cite ? (
                           <a href={sectionHref(cite.source, cite.rule, cite.section)} target="_blank" rel="noopener noreferrer" title="Read the rule in the Library" className={`${cls} hover:text-gold-600 dark:hover:text-gold-400 underline-offset-2 hover:underline`}>

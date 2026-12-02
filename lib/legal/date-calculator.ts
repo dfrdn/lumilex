@@ -1,5 +1,5 @@
 import { isStaticHoliday } from './ph-holidays';
-import { fetchRuleSetById, type RuleDeadline } from './court-rules';
+import type { RuleDeadline, RuleSet } from './court-rules';
 import { getPeriodById } from './prescriptive-periods';
 import { getSupabase } from '@/lib/supabase';
 import { utcCalendarDay } from '@/lib/dates';
@@ -79,14 +79,13 @@ async function fetchDBHolidays(start: string, end: string): Promise<{ date: stri
 
 /**
  * Compute all deadlines from a rule set given a trigger date.
- * Resolves `dependsOn` chains sequentially.
+ * Resolves `dependsOn` chains sequentially; content:check holds a set to
+ * listing each deadline after the one it runs from.
  */
 export async function calculateDeadlinesFromRuleSet(
-  ruleSetId: string,
+  ruleSet: RuleSet,
   triggerDate: string,
 ): Promise<ComputedDeadline[]> {
-  const ruleSet = await fetchRuleSetById(ruleSetId);
-  if (!ruleSet) return [];
 
   const results: ComputedDeadline[] = [];
   const computedDates = new Map<string, string>(); // deadline.id → computed date

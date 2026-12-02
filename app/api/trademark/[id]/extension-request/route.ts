@@ -12,6 +12,7 @@ import { attachmentDisposition } from '@/lib/download-headers';
 import { buildLetterBody } from '@/lib/docx/letter-body';
 import { placeOnLetterhead } from '@/lib/docx/on-letterhead';
 import { buildExtensionRequest, extensionFileName } from '@/lib/trademarks/extension-request';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 /**
  * POST /api/trademark/[id]/extension-request — the request for extension of
@@ -24,6 +25,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'trademarks');
+  if (notInstalled) return notInstalled;
   const validation = await validateBody(req, trademarkExtensionRequestSchema);
   if (!validation.success) return validation.response;
 

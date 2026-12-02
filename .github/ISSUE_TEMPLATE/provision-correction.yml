@@ -1,0 +1,40 @@
+name: Provision correction
+description: The text or history of an article or section of a code, or of a section of the Rules of Court, is wrong.
+title: "Provision correction: "
+labels: [content, law, correction]
+body:
+  - type: input
+    id: provision
+    attributes:
+      label: Which provision?
+      placeholder: Labor Code, art. 237
+    validations:
+      required: true
+  - type: textarea
+    id: wrong
+    attributes:
+      label: What is wrong?
+      description: Quote the words Lumilex shows and the words the law has. For a wording that was amended, say which version.
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: Where is the signed copy or official edition?
+      description: The page or section of the copy you read.
+    validations:
+      required: true
+  - type: textarea
+    id: checked-by
+    attributes:
+      label: Who checked it, and when?
+      placeholder: Your name, 2026-12-01, signed copy
+    validations:
+      required: true
+  - type: checkboxes
+    id: not-html
+    attributes:
+      label: Source
+      options:
+        - label: Not from a website's HTML alone — I read the signed copy or an official edition.
+          required: true

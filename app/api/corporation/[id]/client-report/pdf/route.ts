@@ -3,6 +3,7 @@ import { getSession } from '@/lib/session';
 import { validateBody, corporationClientReportPreviewSchema } from '@/lib/validation';
 import { readEditedLetter, reportDocx, reportPdf } from '@/lib/client-reports/server';
 import { corporateReportFileName, loadCorporateReport, noCorporateReport } from '@/lib/corporations/client-report-server';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 /** Converting the letter to PDF goes through Microsoft Graph. */
 export const maxDuration = 60;
@@ -18,6 +19,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
   const validation = await validateBody(req, corporationClientReportPreviewSchema);
   if (!validation.success) return validation.response;
   const { event, itemId, letter, annexes, editedLetter } = validation.data;

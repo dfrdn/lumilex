@@ -4,6 +4,7 @@ import { getSession } from '@/lib/session';
 import { getSupabaseServerAuthClient } from '@/lib/supabase-server';
 import { validateBody } from '@/lib/validation';
 import { runKbBackfill } from '@/lib/ai/kb-backfill';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 // Sonnet synthesis over a batch can run long; cap the per-request matter
 // count so it stays within the function timeout. Full-archive runs use
@@ -25,6 +26,8 @@ const bodySchema = z.object({
 export async function POST(req: NextRequest) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'library');
+  if (notInstalled) return notInstalled;
   if (!['partner', 'admin', 'super_user'].includes(session.user.role ?? '')) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
@@ -58,6 +61,8 @@ export async function POST(req: NextRequest) {
 export async function GET() {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'library');
+  if (notInstalled) return notInstalled;
   if (!['partner', 'admin', 'super_user'].includes(session.user.role ?? '')) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }

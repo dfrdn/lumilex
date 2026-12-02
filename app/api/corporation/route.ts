@@ -9,6 +9,7 @@ import { mintId } from '@/lib/ids';
 import { logAudit, getClientIP } from '@/lib/audit';
 import { CORPORATION_SELECT, setMatterLink, type CorporateScope } from '@/lib/corporations/matter-links';
 import { isFirmFiling } from '@/lib/corporations/obligations';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 /**
  * POST /api/corporation — create a corporation record.
@@ -31,6 +32,8 @@ export async function POST(req: Request) {
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
 
   const body = await req.json().catch(() => null);
   if (!body || typeof body !== 'object') {
@@ -284,6 +287,8 @@ export async function GET() {
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
   const supabase = await getSupabaseServerAuthClient();
   const { data } = await supabase
     .from('corporations')

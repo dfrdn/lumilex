@@ -6,6 +6,7 @@ import { loadFilingCalendar } from '@/lib/corporations/filing-calendar';
 import { buildCorporationStatus, manilaToday } from '@/lib/corporations/status';
 import { fetchAllRows } from '@/lib/supabase-paginate';
 import { refreshTrademarkBatch } from '@/lib/trademarks/status-refresh';
+import type { FeatureKey } from '@/lib/firm/feature-shape';
 
 /**
  * Keep subject_status / subject_status_items current — the stored reading of
@@ -218,21 +219,35 @@ const REFRESHERS: Record<string, (s: SupabaseClient, firmId: string, ids: string
 };
 
 /**
+ * The practice area each refreshed subject type belongs to. A firm that has
+ * removed one keeps its stored readings, untouched and stale, until it puts
+ * the area back.
+ */
+export const SUBJECT_TYPE_FEATURE: Readonly<Record<keyof typeof REFRESHERS, FeatureKey>> = {
+  corporation: 'corporate_secretary',
+  trademark: 'trademarks',
+};
+
+/**
  * Refresh subjects (companies and marks) that are stale or were read on an
  * earlier day, batch by batch, until none are left or the deadline nears.
+ * `types` narrows it to the subject types whose practice area the firm has
+ * installed; absent, every type.
  */
 export async function refreshSubjectStatus(
   supabase: SupabaseClient,
   firmId: string,
-  { deadline }: { deadline: number },
+  { deadline, types = Object.keys(REFRESHERS) }: { deadline: number; types?: readonly string[] },
 ): Promise<{ refreshed: number; remaining: boolean }> {
+  const refreshable = types.filter((t) => t in REFRESHERS);
+  if (!refreshable.length) return { refreshed: 0, remaining: false };
   let refreshed = 0;
   while (Date.now() < deadline) {
     const today = manilaToday();
     const { data: due, error } = await supabase
       .from('subject_status')
       .select('subject_id, type')
-      .in('type', Object.keys(REFRESHERS))
+      .in('type', refreshable)
       .or(`stale.eq.true,computed_for.is.null,computed_for.lt.${today}`)
       .order('stale', { ascending: false })
       .limit(BATCH_SIZE);
@@ -242,7 +257,8 @@ export async function refreshSubjectStatus(
 
     // Claim the batch before computing (see refreshBatch).
     await supabase.from('subject_status').update({ stale: false }).in('subject_id', ids);
-    for (const [type, refresh] of Object.entries(REFRESHERS)) {
+    for (const type of refreshable) {
+      const refresh = REFRESHERS[type];
       const ofType = (due ?? []).filter((d) => d.type === type).map((d) => d.subject_id as string);
       if (ofType.length) refreshed += await refresh(supabase, firmId, ofType, today);
     }

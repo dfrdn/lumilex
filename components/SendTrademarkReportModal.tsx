@@ -236,7 +236,7 @@ export default function SendTrademarkReportModal({ open, onClose, deadlines, onR
         body: JSON.stringify(body),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Request failed');
+      if (!res.ok) throw new Error(data.message || data.error || 'Request failed');
       if (Array.isArray(data.warnings) && data.warnings.length > 0) {
         setWarnings(data.warnings);
       }

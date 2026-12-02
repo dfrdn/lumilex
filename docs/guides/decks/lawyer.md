@@ -36,7 +36,7 @@ Training deck · covers `lawyer` and `partner` roles
 - My tasks: knock them down
 - Recent files (via Customize): claim new documents first
 
-<!-- notes: The inbox actions (Internal Discussion / Prepare Response / Prepare Status Report) are firm-wide claims — first to act locks it, so two lawyers never draft the same response. Undo releases the claim but keeps whatever you created. -->
+<!-- notes: All Tasks, under More, shows a lawyer the tasks on matters whose team they are on plus any assigned to them; partners see every task, including tasks on no matter. The Recent files actions (Internal Discussion / Prepare Response / Prepare Status Report) are firm-wide claims — first to act locks it, so two lawyers never draft the same response. Undo releases the claim but keeps whatever you created. -->
 
 ---
 
@@ -111,10 +111,10 @@ flowchart TD
 **Workflow buttons appear only when the item is with you.**
 
 - Every action passes the baton
-- Forward moves need a comment + a time entry
+- Forward handoffs need a comment + a time entry
 - Anyone can hand an item over from the detail page
 
-<!-- notes: "I can't see the buttons" = "it isn't with you" — check the Currently With field. The comment modal takes @mentions and file attachments; attachments become the next numbered version. -->
+<!-- notes: "I can't see the buttons" = "it isn't with you" — check the Currently With field. Mark as Finalized asks for a comment but no time entry; Start Drafting, Mark as Filed/Sent Out, Awaiting Client and Archive ask for neither. The comment modal takes @mentions and file attachments; attachments become the next numbered version. -->
 
 ---
 
@@ -127,7 +127,7 @@ Not started → Drafting → Under Review → Revising ↺ → Finalizing → Pr
 - Park: **Awaiting Client** · Shelve: **Archived**
 - Internal work: Drafting → Submitted → Acknowledged
 
-<!-- notes: Internal deliverables skip the review arc entirely. "Filings" are not separate objects — a filing is an External deliverable with an external due date on a court matter. -->
+<!-- notes: Internal deliverables skip the review arc entirely. "Filings" are not separate objects — a filing is a deliverable with an external due date on a court matter (one with a case title, number or court); Today's schedule shows the External ones. Internal deliverables have no Awaiting Client or Archive. -->
 
 ---
 
@@ -183,7 +183,7 @@ Not started → Drafting → Under Review → Revising ↺ → Finalizing → Pr
 - Answering a pleading? **Attach it** → point-by-point coverage
 - Point it at their filing → our attack plan
 
-<!-- notes: Covers litigation pleadings (Complaint, Answer, Motion, Petition, Position Paper, Memorandum, …) — judicial affidavits stay with Affidavit Review. Link the matter: that is what catches contradictions with the case record. Attach the pleading being answered and you get a What we answered panel: every allegation of theirs marked answered / partly / not answered, because an allegation not specifically denied is deemed admitted under Rule 8, Sec. 11 — and that is invisible from our own draft alone. Severity and confidence are separate — critical/low-confidence is common and worth reading. Mark a finding Wrong and it will not come back on the next run, and the reason surfaces on similar findings elsewhere. Amber banner = juris.ph unreachable, so nothing was verified; that is unknown, not clearance. -->
+<!-- notes: Covers litigation pleadings (Complaint, Answer, Motion, Petition, Position Paper, Memorandum, …) — judicial affidavits stay with Affidavit Review. Link the matter: that is what catches contradictions with the case record. Attach the pleading being answered and you get a What we answered panel: every allegation of theirs marked answered / partly / not answered, because an allegation not specifically denied is deemed admitted under Rule 8, Sec. 11 — and that is invisible from our own draft alone. Severity and confidence are separate — critical/low-confidence is common and worth reading. Mark a finding Wrong and, on a run from the deliverable, it will not come back next time (a dragged-in file starts clean); the reason surfaces on similar findings elsewhere. Amber banner = juris.ph unreachable, so nothing was verified; that is unknown, not clearance. -->
 
 ---
 
@@ -234,6 +234,21 @@ Not started → Drafting → Under Review → Revising ↺ → Finalizing → Pr
 - Or send your own paper, or record one sent elsewhere
 
 <!-- notes: Review & send: edit the recipients, subject and message; add annexes from the mark's files or upload them (up to 10, under 35 MB together); send an edited Word letter instead if you need to. Lumilex has no e-signing, so the letter carries the sender's printed name. A firm without Word-to-PDF conversion sends the Word file. View what was sent shows the email as it went. The wording of every report is on Trademarks → Report wording, which lawyers, partners and admins can edit, with history. Companies get client reports the same way — registrations, filed compliance items, meetings held, resolutions signed — sent from the firm's compliance mailbox. Sending a report can't be recalled. A mark's filings no longer auto-create status reports; its progress goes out as client reports. -->
+
+---
+
+## Suggestions from apps
+
+**An app may suggest; you decide, and accepting acts as you.**
+
+- **Suggestions** in the sidebar, with a count: tasks and deadline chains for your matters
+- Each shows the app, **the address it comes from**, why it says so, and **Accepting creates**
+- **Accept** makes it as you — only what you could make yourself
+- **Edit and accept** · **Dismiss** with a reason
+- The app learns accepted or dismissed, never who
+- Partners and admins: the app's page → **Its agents** → **Paused** or **Off**
+
+<!-- notes: Nothing an app suggests happens until someone accepts it. A lawyer can't start a deadline chain by accepting one, any more than on the matter page; it waits for a partner or admin. Two people accepting at once create it once. Removing the app switches its agents off and lets waiting suggestions lapse. An app with agents may only read and suggest — the approval page says so. -->
 
 ---
 
@@ -339,6 +354,55 @@ Not started → Drafting → Under Review → Revising ↺ → Finalizing → Pr
 
 ---
 
+## Apps: who decides what leaves the firm
+
+**A partner installs an app, in their own name.**
+
+- Apps page → **Install** → read where it sends the firm's data → tick → **Install**
+- Admins ask; partners approve or decline under **Requests**
+- No active partner? Any lawyer decides, and every lawyer and admin is told
+- **Needs approval** = it now sends something new; off until approved again
+- **Remove** stops it at once; what it sent stays sent
+- Practice areas you don't use can go too; their records stay
+- Emailing client reports needs its own **Allow sending to Resend**
+
+<!-- notes: Liaison, Cases, Corporate Secretary, Trademarks, Prospects & proposals and the Library come installed. Removing one hides its pages and drops it from the dashboard, search and the portal; reinstalling brings everything back. Liaison can't be removed while anyone holds a liaison role. The consent screen lists every recipient, what it gets and where — "Outside the Philippines" is highlighted. Apps on one switch (Document analysis and Affidavit Review) go on and off together. Your name, role and exactly what you were shown are kept. super_user can't approve: an approval carries a person's name. If whoever runs your Lumilex blocks an app, it can't be installed but can still be removed. -->
+
+---
+
+## Your own systems: internal apps and keys
+
+**Software your firm runs reads its records as an app a partner approved.**
+
+- Apps → **Developer API** → **New internal app**
+- Tick what it may read and change; pick Lawyer, Finance or Admin access
+- Say where the data goes — that is what you are approving
+- **Keys**: shown **once**, expire, **Revoke** stops one at once
+- Taking a scope away is instant; adding one is a new approval
+- Its work is in the audit log as "<App> (app)"
+- **Webhooks**: approve the addresses and events; the app is told within a minute, only about records it can read
+
+<!-- notes: The app acts as an account of its own, never a partner, and only within the scopes ticked. Rotate keeps the old key for 24 hours if asked. Removing the app revokes every key. A webhook's signing secret is shown once. A failing endpoint is retried for about three days, and one that keeps failing switches itself off, keeping its waiting messages for when it is switched back on; the partners are notified. -->
+
+---
+
+## Apps from outside your firm
+
+**Software made by others connects only after a partner reads what it asks for.**
+
+- Find one under **Apps → Catalog**: **Verified** (a named reviewer checked that exact version) or **Not reviewed**
+- The app sends you to your Lumilex: its **address in bold**, and **Verified** or **Not reviewed**
+- What it asks for and why · what it sends out · who it acts as
+- **Install** sends you back connected; **Cancel** shares nothing
+- If it later asks for more, it keeps what you approved until you **Approve again** — approving a change to who it acts as ends what it no longer offers at once
+- Some act as each person: **Connect for myself**, **Disconnect from me** any time
+- **Panels** and **actions** on a record's page, headed **From \<address\>**, read only that record, as whoever is looking
+- **Remove** stops it, and everyone's own connections, at once
+
+<!-- notes: Requires Connected apps (Apps → Integrations), made available by whoever runs your Lumilex and installed by a partner. An admin's install becomes a request; after you approve it, open the app again and Connect. A page saying the app can't be connected means nothing was shared and nobody was sent anywhere. An app's own account is Lawyer, Finance or Admin, never a partner. What an app already sent stays with its maker under its terms. Verified is not a promise about the publisher, and you still approve what it sees. A catalog may revoke a version: the app is then **Suspended** overnight and must be removed. Content packs (deadline rule sets from outside) are added from the catalog by a partner and become the firm's own sets. -->
+
+---
+
 ## What happens on its own
 
 **Don't duplicate the robots.**
@@ -364,6 +428,8 @@ Not started → Drafting → Under Review → Revising ↺ → Finalizing → Pr
 - Clear a billing bundle — or clear it over the relationship partner
 - Send a client report · delete a company · remove a proceeding
 - Revoke portal access · resend invite (old link dies)
+- Install or approve an app (what it sends, it has sent) · remove an app
+- Accept an app's suggestion (made at once, as you)
 
 <!-- notes: The special "Archive mid-review?" danger dialog exists precisely because people reached for Archive when they meant Awaiting Client. -->
 
@@ -381,4 +447,4 @@ Not started → Drafting → Under Review → Revising ↺ → Finalizing → Pr
 
 <!-- notes: The lawyer guide's final section has the full list. Guides live in docs/guides/ with the cheatsheet for your monitor. -->
 
-_Last verified against commit `71f68cd3` on 2026-08-18._
+_Last verified against commit `3e5117a9` on 2026-12-03._

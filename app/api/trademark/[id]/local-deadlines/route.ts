@@ -4,6 +4,7 @@ import { getSupabaseServerAuthClient } from '@/lib/supabase-server';
 import { TRADEMARK_SELECT, rowToTrademark } from '@/lib/trademark-row';
 import { validateBody, localDeadlineCreateSchema } from '@/lib/validation';
 import { logAudit, getClientIP } from '@/lib/audit';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 /**
  * POST /api/trademark/[id]/local-deadlines — a filing a designated country
@@ -15,6 +16,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'trademarks');
+  if (notInstalled) return notInstalled;
   const validation = await validateBody(req, localDeadlineCreateSchema);
   if (!validation.success) return validation.response;
   const { id } = await params;

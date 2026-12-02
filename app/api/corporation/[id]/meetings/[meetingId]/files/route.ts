@@ -3,6 +3,7 @@ import { getSession } from '@/lib/session';
 import { getServiceDbForFirm, firmStoragePath } from '@/lib/tenancy/service-db';
 import { rowToCorporationMeeting } from '@/lib/corporation-row';
 import { logAudit, getClientIP } from '@/lib/audit';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 /**
  * POST /api/corporation/[id]/meetings/[meetingId]/files
@@ -42,6 +43,8 @@ interface Ctx {
 export async function POST(req: Request, { params }: Ctx) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
 
   const { id, meetingId } = await params;
   const body = await req.json().catch(() => null);

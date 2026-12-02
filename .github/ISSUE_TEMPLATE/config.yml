@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: How to contribute rule sets and the law
+    url: https://github.com/dfrdn/lumilex/blob/main/docs/contributing-content.md
+    about: What makes a good proposal, and what happens to it.

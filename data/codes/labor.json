@@ -1,6 +1,26 @@
 {
+ "$schema": "../../public/schemas/code.v1.json",
+ "format": "lumilex.code/1",
  "code": "labor",
  "provenance": "Taken from the DOLE Edition 2022 of the Labor Code, as amended and renumbered (PDF text layer). Each article's history is the edition's own footnotes; wordings before the last amendment are not in the edition.",
+ "meta": {
+  "id": "labor",
+  "title": "Labor Code of the Philippines",
+  "shortTitle": "Labor Code",
+  "instrument": "Presidential Decree No. 442",
+  "enactedOn": "1974-05-01",
+  "effectiveOn": "1974-11-01",
+  "unit": "article",
+  "edition": "DOLE Edition 2022, as amended and renumbered (Department Advisory No. 01, s. 2015)",
+  "sourceLabel": "Department of Labor and Employment",
+  "sourceUrl": "https://dole.gov.ph/labor-code-of-the-philippines-2/",
+  "position": 10
+ },
+ "app": {
+  "id": "labor-code",
+  "name": "Labor Code",
+  "description": "The Labor Code of the Philippines, read whole, with each article’s history."
+ },
  "provisions": [
   {
    "number": "1",

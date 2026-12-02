@@ -1,6 +1,7 @@
 import './load-env';
 import './probe-websocket';
 import { probeFetch } from './probe-fetch';
+import { createApiAppForProbe, installDeveloperApiForProbe, removeServiceAccountsForProbe } from './probe-api';
 import * as fs from 'fs';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
@@ -8,6 +9,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createServerClient } from '@supabase/ssr';
 import { mintId } from '../lib/ids';
 import { firmStoragePath } from '../lib/tenancy/service-db';
+import { connectedIconKey } from '../lib/apps/connected-manifest';
 import { TENANT_TABLES } from '../lib/tenancy/tables.generated';
 
 /**
@@ -760,6 +762,7 @@ async function handlerAttackProbe(): Promise<void> {
     'handler: admin/file-upload refuses a firm-A files row',
     'handler: admin/file-bulk-create commit refuses a firm-A object',
     'handler: affidavit-review refuses a firm-A object',
+    'handler: /api/v1 upload completion refuses a firm-A object under firm B’s key',
   ];
 
   if (!(await serverIsUp())) {
@@ -963,6 +966,64 @@ async function handlerAttackProbe(): Promise<void> {
     record(ATTACKS[9], refused(reply) && (rows ?? []).length === 0,
       `HTTP ${reply.status} — ${reply.body.slice(0, 200)}; reviews created: ${(rows ?? []).length}`);
   }
+  // ── Attack 11 — the public API's two-phase upload, with firm B's key ──
+  {
+    for (const which of ['A', 'B'] as const) await installDeveloperApiForProbe(service, fx[which].firmId, 'storage-probe');
+    const scopes = ['matters:read', 'files:read', 'files:write'] as const;
+    const appA = await createApiAppForProbe(service, fx.A.firmId, { name: 'Storage probe A', role: 'admin', scopes: [...scopes] });
+    const appB = await createApiAppForProbe(service, fx.B.firmId, { name: 'Storage probe B', role: 'admin', scopes: [...scopes] });
+    const v1 = async (key: string, pathname: string, body: unknown): Promise<Reply> => {
+      const res = await probeFetch(`${BASE_URL}${pathname}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const text = await res.text();
+      let json: Record<string, unknown> = {};
+      try { json = JSON.parse(text); } catch { /* not JSON */ }
+      return { status: res.status, body: text, json };
+    };
+
+    // Control: firm A uploads to its own matter, end to end.
+    const started = await v1(appA.key, '/api/v1/files/uploads', { matter_id: fx.A.matterId, name: 'api probe.pdf', size: MINI_PDF.length });
+    const upload = started.json as { id?: string; upload_url?: string; storage_path?: string };
+    if (upload.upload_url) {
+      await fetch(upload.upload_url, { method: 'PUT', headers: { 'content-type': 'application/pdf' }, body: new Uint8Array(MINI_PDF) });
+    }
+    const control = await v1(appA.key, `/api/v1/files/uploads/${upload.id}/complete`, {
+      matter_id: fx.A.matterId, name: 'api probe.pdf', storage_path: upload.storage_path,
+    });
+    record('handler probe control: firm A’s key completes its own API upload',
+      started.status === 201 && control.status === 201 && !!upload.storage_path?.startsWith(firmStoragePath(fx.A.firmId, '')),
+      `start HTTP ${started.status} — ${started.body.slice(0, 160)}; complete HTTP ${control.status} — ${control.body.slice(0, 160)}`);
+    // The audit row is written after the response (fire-and-forget), so wait for it briefly.
+    const uploadedId = (control.json as { id?: string }).id ?? '';
+    let uploadAudit: { actor_type: string; app_id: string | null }[] = [];
+    for (let attempt = 0; attempt < 12 && uploadedId; attempt += 1) {
+      const { data } = await service.from('audit_log').select('actor_type, app_id')
+        .eq('firm_id', fx.A.firmId).eq('entity_type', 'File').eq('entity_id', uploadedId).eq('action', 'files.uploaded');
+      uploadAudit = (data ?? []) as typeof uploadAudit;
+      if (uploadAudit.length > 0) break;
+      await new Promise((r) => setTimeout(r, 300));
+    }
+    record('the completed API upload is audited as the app (files.uploaded)',
+      uploadAudit.length === 1 && uploadAudit[0].actor_type === 'app' && uploadAudit[0].app_id === appA.appId,
+      `file ${uploadedId || '(none)'}; audit ${JSON.stringify(uploadAudit)}`);
+
+    // Attack: firm B starts an upload of its own, then names firm A's object.
+    const bStart = await v1(appB.key, '/api/v1/files/uploads', { matter_id: fx.B.matterId, name: 'x.pdf', size: 1 });
+    const bUpload = bStart.json as { id?: string };
+    const attack = await v1(appB.key, `/api/v1/files/uploads/${bUpload.id}/complete`, {
+      matter_id: fx.B.matterId, name: 'stolen.pdf', storage_path: victimFile,
+    });
+    const aPathUnderB = await v1(appB.key, `/api/v1/files/uploads/${bUpload.id}/complete`, {
+      matter_id: fx.B.matterId, name: 'stolen.pdf', storage_path: upload.storage_path,
+    });
+    const { data: rows } = await service.from('files').select('notion_id').eq('firm_id', fx.B.firmId).eq('name', 'stolen.pdf');
+    record(ATTACKS[10],
+      bStart.status === 201 && attack.status === 400 && aPathUnderB.status === 400 && (rows ?? []).length === 0 && !leaksSignedUrl(attack),
+      `start HTTP ${bStart.status}; victim HTTP ${attack.status} — ${attack.body.slice(0, 160)}; A's upload HTTP ${aPathUnderB.status}; rows ${(rows ?? []).length}`);
+  }
 }
 
 /**
@@ -1014,12 +1075,18 @@ async function teardown(): Promise<void> {
     }
   }
 
+  // A firm's service accounts are auth users too; the sweep below takes only their rows.
+  await removeServiceAccountsForProbe(service, firmIds);
+
   if (firmIds.length > 0) {
     // Sweep every tenant table rather than a hand-kept list: the handler attack
     // probe drives real endpoints, and a handler (or a trigger behind one) can
     // write a table this script never names. FK order isn't known, so retry
     // until a pass clears nothing new.
-    let remaining = [...TENANT_TABLES];
+    // The consent trail is append-only until its firm is gone, so it and the
+    // installs and requests it points at go with the firm's own cascade below.
+    const WITH_THE_FIRM = new Set(['app_consents', 'app_installations', 'app_install_requests']);
+    let remaining = [...TENANT_TABLES].filter((t) => !WITH_THE_FIRM.has(t));
     for (let pass = 0; pass < 5 && remaining.length > 0; pass++) {
       const stuck: string[] = [];
       for (const table of remaining) {
@@ -1049,7 +1116,16 @@ async function teardown(): Promise<void> {
 async function main() {
   console.log('══ storage probe ══\n');
   console.log('── static sweep: where does each object key come from? ──');
-  reportSweep(staticSweep());
+  const sites = staticSweep();
+  reportSweep(sites);
+  // A connected app's icon (RFC 0001 phase 2a) is kept in the installing
+  // firm's own prefix and served signed: the one write that stores it must be
+  // provably firm-prefixed, and its key is the firm id then apps/<id>/icon.png.
+  const icon = sites.filter((x) => x.file === path.join('lib', 'apps', 'connected.ts') && x.writes);
+  record('a connected app’s icon is written under the installing firm’s prefix',
+    icon.length === 1 && icon[0].origin === 'firm-prefixed' && icon[0].bucket === 'files'
+      && firmStoragePath('f', connectedIconKey('com.example.app.x')) === 'f/apps/com.example.app.x/icon.png',
+    `sites: ${JSON.stringify(icon.map((x) => ({ origin: x.origin, bucket: x.bucket, arg: x.arg })))}`);
 
   if (!process.argv.includes('--sweep-only')) {
     console.log('\n── live probe ──');

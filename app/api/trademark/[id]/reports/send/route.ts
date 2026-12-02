@@ -12,6 +12,8 @@ import { loadMarkForUploadedReport, readReportUploads } from '@/lib/trademarks/c
 import { loadReportEmailFirm } from '@/lib/client-reports/server';
 import { findMarkStatusReport, markStatusReportSent } from '@/lib/trademarks/report-deliverable';
 import { manilaToday } from '@/lib/dates';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
+import { requireDisclosure, disclosureRefusal } from '@/lib/apps/disclosure-gate';
 
 const ALLOWED_ROLES = new Set(['admin', 'lawyer', 'partner', 'super_user']);
 
@@ -28,6 +30,15 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const session = await getSession();
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'trademarks');
+  if (notInstalled) return notInstalled;
+  try {
+    await requireDisclosure(session.firmId, 'trademarks', 'resend-client-report');
+  } catch (err) {
+    const refused = disclosureRefusal(err);
+    if (refused) return refused;
+    throw err;
   }
   if (!ALLOWED_ROLES.has(session.user.role ?? '')) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });

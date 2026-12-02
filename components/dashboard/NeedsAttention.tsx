@@ -32,7 +32,7 @@ export default async function NeedsAttention({ firmId, userId, today, overdueDel
   const db = await getSupabaseServerAuthClient();
   const [inbox, deadlines] = await Promise.allSettled([
     countNewInboxFiles(firmId, userId, db),
-    deadlinesInstead ? getMyDeadlinesOnce(userId, today, deadlinesInstead.withMe).then((d) => d.overdue.length) : Promise.resolve(0),
+    deadlinesInstead ? getMyDeadlinesOnce(firmId, userId, today, deadlinesInstead.withMe).then((d) => d.overdue.length) : Promise.resolve(0),
   ]);
   for (const [label, r] of [['unread files count', inbox], ['overdue deadlines', deadlines]] as const) {
     if (r.status === 'rejected') console.error(`[dashboard] ${label} failed for ${userId}:`, r.reason);

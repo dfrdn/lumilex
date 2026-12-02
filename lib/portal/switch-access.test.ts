@@ -5,6 +5,7 @@ const fake = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('@/lib/audit', () => ({ logAudit: vi.fn(), getClientIP: () => 'test' }));
 vi.mock('@/lib/supabase', () => ({ getSupabase: () => fake.db }));
 vi.mock('@/lib/storage-sign', () => ({ signStoragePaths: async () => new Map() }));
+vi.mock('@/lib/apps/gate', () => ({ isAppInstalled: async () => true }));
 
 import { logAudit } from '@/lib/audit';
 import { loadPortalCompany } from './companies';
@@ -299,9 +300,9 @@ describe('portalSwitchPreview', () => {
 
   it('leaves the portal itself shut until the switch is on', async () => {
     const { db } = fakeDb(world());
-    expect(await loadPortalCompany(db, 'cl-1', 'co-1')).toBeNull();
+    expect(await loadPortalCompany(db, 'firm-1', 'cl-1', 'co-1')).toBeNull();
     fake.db = db;
-    expect(await loadPortalTrademark(db, 'cl-1', 'tm-1')).toBeNull();
+    expect(await loadPortalTrademark(db, 'firm-1', 'cl-1', 'tm-1')).toBeNull();
   });
 
   it('previews a mark', async () => {

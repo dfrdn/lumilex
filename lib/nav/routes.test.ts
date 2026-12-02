@@ -173,6 +173,9 @@ const REACHED_FROM: Record<string, { file: string; mention?: string }> = {
   '/dashboard/corporations/calendar': { file: 'app/dashboard/corporations/page.tsx' },
   '/dashboard/trademarks/deadlines': { file: 'app/dashboard/trademarks/page.tsx' },
   '/dashboard/trademarks/report-wording': { file: 'app/dashboard/trademarks/page.tsx' },
+  '/dashboard/apps/requests': { file: 'components/apps/AppsDirectory.tsx' },
+  '/dashboard/apps/catalog': { file: 'components/apps/AppsDirectory.tsx' },
+  '/dashboard/apps/internal/new': { file: 'app/dashboard/apps/[id]/page.tsx' },
   '/client-portal-preview/[clientId]': { file: 'components/PortalPreviewDirectory.tsx', mention: '/client-portal-preview/${' },
   // The global search function emits /dashboard/files/<id>.
   '/dashboard/[entity]/[id]': { file: 'supabase/migrations/00000000000001_baseline.sql', mention: "'/dashboard/files/'" },

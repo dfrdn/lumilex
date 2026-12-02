@@ -1,0 +1,36 @@
+{
+  "$schema": "../../public/schemas/rule-set.v1.json",
+  "format": "lumilex.rule-set/1",
+  "id": "litigation_service_summary",
+  "version": "1",
+  "name": "Service of Summons (Summary Procedure)",
+  "triggerEventLabel": "Date of service of summons on defendant",
+  "applicableMatterTypes": [
+    "Litigation"
+  ],
+  "sources": [
+    {
+      "instrument": "Rule on Summary Procedure",
+      "title": "Rule on Summary Procedure"
+    }
+  ],
+  "contributors": [
+    {
+      "name": "Lumilex maintainers"
+    }
+  ],
+  "checkedBy": [],
+  "carriedOverFrom": "RULE_SETS constants",
+  "deadlines": [
+    {
+      "id": "file_answer_summary",
+      "label": "File Answer (Summary)",
+      "legalBasis": "Rule on Summary Procedure, Sec. 5",
+      "daysFromTrigger": 10,
+      "calendarType": "calendar",
+      "entityType": "deliverable",
+      "isReglementary": true,
+      "notes": "10 calendar days. No motion to dismiss or motion for extension allowed."
+    }
+  ]
+}

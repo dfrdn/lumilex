@@ -5,6 +5,7 @@ import { TRADEMARK_SELECT, rowToTrademark } from '@/lib/trademark-row';
 import { validateBody, localDeadlinePatchSchema } from '@/lib/validation';
 import { logAudit, getClientIP } from '@/lib/audit';
 import { manilaToday } from '@/lib/dates';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 type Params = { params: Promise<{ id: string; deadlineId: string }> };
 
@@ -19,6 +20,8 @@ export async function PATCH(req: Request, { params }: Params) {
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'trademarks');
+  if (notInstalled) return notInstalled;
   const validation = await validateBody(req, localDeadlinePatchSchema);
   if (!validation.success) return validation.response;
   const { id, deadlineId } = await params;
@@ -60,6 +63,8 @@ export async function DELETE(req: Request, { params }: Params) {
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'trademarks');
+  if (notInstalled) return notInstalled;
   const { id, deadlineId } = await params;
   const supabase = await getSupabaseServerAuthClient();
   const { data, error } = await supabase

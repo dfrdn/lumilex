@@ -5,6 +5,7 @@ import { getFilingsForWeek } from '@/lib/queries/filings';
 import { getStaticHolidaysInRange } from '@/lib/legal/ph-holidays';
 import { CLOSED_STATUSES } from '@/lib/deliverable-status';
 import { pgInList } from '@/lib/postgrest';
+import { isAppInstalled } from '@/lib/apps/gate';
 
 export interface CalendarLeave {
   id: string;
@@ -108,12 +109,14 @@ export async function getFirmCalendarMonthData(firmId: string,
     .lte('period_start', end)
     .gte('period_end', start);
 
-  // Fetch liaison errands scheduled in range
-  const errandsQuery = supabase
-    .from('liaison_tasks')
-    .select('id, title, scheduled_for, assigned_to_name, status, matter_id, matter_name, transportation_zones ( name )')
-    .gte('scheduled_for', start)
-    .lte('scheduled_for', end);
+  // Liaison errands scheduled in range, while the firm has Liaison installed
+  const errandsQuery = (await isAppInstalled(firmId, 'liaison'))
+    ? supabase
+        .from('liaison_tasks')
+        .select('id, title, scheduled_for, assigned_to_name, status, matter_id, matter_name, transportation_zones ( name )')
+        .gte('scheduled_for', start)
+        .lte('scheduled_for', end)
+    : Promise.resolve({ data: [] });
 
   const [deliverableResult, meetings, hearings, filings, leavesResult, errandsResult] = await Promise.all([
     deliverableQuery,

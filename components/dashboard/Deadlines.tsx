@@ -3,7 +3,8 @@ import { Hourglass } from 'lucide-react';
 import SectionCard from '@/components/ui/SectionCard';
 import LoadError from '@/components/ui/LoadError';
 import DeadlineRow from '@/components/dashboard/DeadlineRow';
-import { DEADLINE_DAYS, getMyDeadlinesOnce, type MyDeadlines, type UpcomingDeadline } from '@/lib/queries/dashboard';
+import { DEADLINE_DAYS, deadlineAreas, getMyDeadlinesOnce, type MyDeadlines, type UpcomingDeadline } from '@/lib/queries/dashboard';
+import { resolveFeatureFlags } from '@/lib/firm/features';
 import { dayCountdown, formatManila, manilaToday } from '@/lib/dates';
 import { PILL_TONE, type PillTone } from '@/components/ui/tone';
 
@@ -45,15 +46,31 @@ function Rows({ rows, today, overdue = false }: { rows: UpcomingDeadline[]; toda
   );
 }
 
+const AREA_LINKS = [
+  { area: 'cases', href: '/dashboard/cases', label: 'cases' },
+  { area: 'companies', href: '/dashboard/corporations', label: 'companies' },
+  { area: 'marks', href: '/dashboard/trademarks/deadlines', label: 'marks' },
+] as const;
+
+/** "cases, companies or marks", naming only the areas the firm has. */
+function areaWords(labels: string[], last: string): string {
+  return labels.length <= 1 ? labels.join('') : `${labels.slice(0, -1).join(', ')} ${last} ${labels[labels.length - 1]}`;
+}
+
 /**
  * Deadlines on the person's cases, companies and marks that My deliverables
  * doesn't already list: what is past and still open, then the next fortnight.
+ * A practice area the firm has removed drops out; with none of the three the
+ * card isn't shown.
  */
-export default async function Deadlines({ userId, withMe }: { userId: string; withMe: string }) {
+export default async function Deadlines({ firmId, userId, withMe }: { firmId: string; userId: string; withMe: string }) {
   const today = manilaToday();
+  const areas = deadlineAreas(await resolveFeatureFlags(firmId));
+  const links = AREA_LINKS.filter((l) => areas[l.area]);
+  if (links.length === 0) return null;
   let d: MyDeadlines;
   try {
-    d = await getMyDeadlinesOnce(userId, today, withMe);
+    d = await getMyDeadlinesOnce(firmId, userId, today, withMe);
   } catch (err) {
     console.error(`[dashboard] deadlines failed for ${userId}:`, err);
     return (
@@ -88,7 +105,7 @@ export default async function Deadlines({ userId, withMe }: { userId: string; wi
             <span className="text-[11px] font-mono text-[var(--text-muted)] tabular-nums">{d.upcoming.length}</span>
           </div>
           {d.upcoming.length === 0 ? (
-            <p className="py-1.5 px-1 text-sm text-[var(--text-secondary)]">Nothing due on your cases, companies or marks.</p>
+            <p className="py-1.5 px-1 text-sm text-[var(--text-secondary)]">Nothing due on your {areaWords(links.map((l) => l.label), 'or')}.</p>
           ) : (
             <Rows rows={d.upcoming} today={today} />
           )}
@@ -97,9 +114,12 @@ export default async function Deadlines({ userId, withMe }: { userId: string; wi
       {hidden > 0 && (
         <p className="pt-2 px-1 text-xs text-[var(--text-secondary)]">
           {hidden} more —{' '}
-          <Link href="/dashboard/cases" className="underline-offset-2 hover:underline max-sm:inline-block max-sm:py-2.5">cases</Link>,{' '}
-          <Link href="/dashboard/corporations" className="underline-offset-2 hover:underline max-sm:inline-block max-sm:py-2.5">companies</Link>,{' '}
-          <Link href="/dashboard/trademarks/deadlines" className="underline-offset-2 hover:underline max-sm:inline-block max-sm:py-2.5">marks</Link>
+          {links.map((l, i) => (
+            <span key={l.area}>
+              {i > 0 && ', '}
+              <Link href={l.href} className="underline-offset-2 hover:underline max-sm:inline-block max-sm:py-2.5">{l.label}</Link>
+            </span>
+          ))}
         </p>
       )}
     </SectionCard>

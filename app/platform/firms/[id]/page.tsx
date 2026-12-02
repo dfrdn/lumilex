@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import { getOperatorSession } from '@/lib/platform/auth';
 import { findFirmForOperator, listFirmDomains } from '@/lib/platform/firms';
-import { readInvoiceSettings, readFeatureRows } from '@/lib/platform/firm-detail';
+import { readInvoiceSettings, readFeatureRows, readSuspendedInstallations } from '@/lib/platform/firm-detail';
 import { FONT_SETS } from '@/lib/pdf/fonts';
 import { logOperatorAudit } from '@/lib/audit';
 import FirmDetailClient from '@/components/platform/FirmDetailClient';
@@ -38,10 +38,11 @@ export default async function PlatformFirmPage({
   const firm = await findFirmForOperator(id);
   if (!firm) notFound();
 
-  const [domains, invoice, features] = await Promise.all([
+  const [domains, invoice, features, suspended] = await Promise.all([
     listFirmDomains(firm.id),
     readInvoiceSettings(firm.id),
     readFeatureRows(firm.id, firm.features),
+    readSuspendedInstallations(firm.id),
   ]);
 
   // Same rule as the list: an operator reading into a tenant is the thing that
@@ -72,6 +73,7 @@ export default async function PlatformFirmPage({
         domains={domains}
         invoice={invoice}
         features={features}
+        suspended={suspended}
         fontSets={fontSets}
       />
     </>

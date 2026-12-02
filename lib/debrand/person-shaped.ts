@@ -79,7 +79,7 @@ export const ALLOWED_TOKENS: Readonly<Record<string, readonly string[]>> = {
     'Busy', 'Attn', 'Re', 'flex', 'for', 'in', 'sc', 'auto', 'band', 'gap', 'mode',
     'soon', 'one', 'grey', 'lg', 'div', 'li', 'href', 'blue', 'sky', 'teal', 'late', 'Fees', 'xl',
     'body', 'by', 'kind', 'owed', 'rich', 'end', 'fees', 'key', 'main', 'side', 'away', 'Home', 'End',
-    'from', 'to', 'pins', 'cell', 'same', 'diff', 'not',
+    'from', 'to', 'pins', 'cell', 'same', 'diff', 'not', 'time',
   ],
   // Philippine agencies and legal/corporate terms of art. Same shape as
   // initials, which is exactly why they must be named rather than guessed at.
@@ -98,11 +98,23 @@ export const ALLOWED_TOKENS: Readonly<Record<string, readonly string[]>> = {
   // footnote of the official edition, as the parser classifies its lines.
   statute_layout: ['Book', 'book', 'fn'],
   // File formats, protocols, HTTP verbs, and the zip signature a .docx starts with.
-  formats: ['csv', 'docx', 'html', 'jpg', 'json', 'md', 'pdf', 'png', 'POST', 'PUT', 'xlsx', 'PK'],
+  formats: ['csv', 'docx', 'html', 'jpg', 'json', 'md', 'pdf', 'png', 'GET', 'POST', 'PUT', 'xlsx', 'PK'],
   // Field names in a model tool schema: the affidavit review's question number.
   schema_fields: ['q_no'],
-  // Units, technical abbreviations, and generated time-slot keys (T00…T24).
-  technical: ['ai', 'asc', 'cap', 'db', 'dl', 'dtr', 'eq', 'fyi', 'gte', 'lte', 'opex', 'seq', 'sm', 'T00', 'T24', 'TTL', 'ytd'],
+  // Units (ms: milliseconds), technical abbreviations, and generated time-slot keys (T00…T24).
+  technical: ['ai', 'asc', 'cap', 'db', 'dev', 'dl', 'dtr', 'eq', 'fyi', 'gte', 'lte', 'ms', 'opex', 'seq', 'sm', 'T00', 'T24', 'TTL', 'ytd'],
+  // The apps platform's vocabulary (docs/rfcs/0001-implementation-spec.md):
+  // who acts ('person' or an 'app'), and how a disclosure is granted
+  // ('install', or per 'call' site). A webhook delivery that gave up is
+  // 'dead', and an outbound request names its TCP 'port'. An agent's run
+  // that began with an app's call to the public API was triggered by 'api'.
+  apps: ['app', 'call', 'dead', 'port', 'api'],
+  // OAuth's own words (RFC 7636, the public demo): the one PKCE method a
+  // connected app may use, and the instance where connecting one is refused.
+  oauth: ['S256', 'demo'],
+  // The placeholder a content draft leaves for a person to settle
+  // (lib/content/from-issue.ts), which content:check refuses.
+  content_drafts: ['TODO'],
 };
 
 const ALLOWED = new Set(Object.values(ALLOWED_TOKENS).flat());

@@ -1,0 +1,48 @@
+name: Rule set correction
+description: A period, a legal basis or a deadline in one of Lumilex's rule sets is wrong.
+title: "Rule set correction: "
+labels: [content, rule-set, correction]
+body:
+  - type: input
+    id: rule-set
+    attributes:
+      label: Which rule set?
+      description: Its name as Court Rules shows it.
+      placeholder: Receipt of LA Decision (NLRC)
+    validations:
+      required: true
+  - type: textarea
+    id: wrong
+    attributes:
+      label: What is wrong?
+      description: The deadline, what it says now, and what it should say.
+      placeholder: File Appeal Memorandum says 10 calendar days; …
+    validations:
+      required: true
+  - type: textarea
+    id: rule
+    attributes:
+      label: The rule that says so
+      description: Quote the provision and name where you read it.
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: Where is the signed copy or official edition?
+    validations:
+      required: true
+  - type: textarea
+    id: checked-by
+    attributes:
+      label: Who checked it, and when?
+      placeholder: Your name, 2026-12-01, official edition
+    validations:
+      required: true
+  - type: checkboxes
+    id: not-html
+    attributes:
+      label: Source
+      options:
+        - label: Not from a website's HTML alone — I read the signed copy or an official edition.
+          required: true

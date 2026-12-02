@@ -8,6 +8,7 @@ import { checkConflicts } from '@/lib/conflicts/check';
 import { allocateClientCode } from '@/lib/clients/allocate-client-code';
 import { findClientByName, nameTakenMessage } from '@/lib/clients/find-or-create';
 import { logAudit, getClientIP } from '@/lib/audit';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 const actionSchema = z.object({
   action: z.enum(['convert', 'dismiss', 'in_review']),
@@ -32,6 +33,8 @@ export async function PATCH(
 ) {
   const session = await getSession();
   if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'intake');
+  if (notInstalled) return notInstalled;
   if (!canReview(session.user.role)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }

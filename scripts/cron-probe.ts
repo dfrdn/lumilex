@@ -1,11 +1,14 @@
 import './load-env';
 import './probe-websocket';
 import { probeFetch } from './probe-fetch';
+import { installForProbe } from './probe-install';
 import { mintId } from '../lib/ids';
 import * as fs from 'fs';
 import * as path from 'path';
 import { createClient } from '@supabase/supabase-js';
 import { forEachActiveFirm } from '../lib/tenancy/fan-out';
+import { createApiAppForProbe, installDeveloperApiForProbe, removeServiceAccountsForProbe } from './probe-api';
+import { createEndpoint } from '../lib/webhooks/endpoints';
 
 /**
  * Cron fan-out probe. `scripts/rls-probe.ts` proves a query cannot cross a
@@ -68,7 +71,20 @@ const PROBE_SLUG = 'cron-probe';
 const BROKEN_SLUG = 'cron-probe-broken';
 const CLEAN_SLUG = 'cron-probe-clean';
 const ENTITLED_SLUG = 'cron-probe-entitled';
-const PROBE_SLUGS = [PROBE_SLUG, BROKEN_SLUG, CLEAN_SLUG, ENTITLED_SLUG];
+const AREAS_SLUG = 'cron-probe-areas';
+const HOOKS_BLOCKED_SLUG = 'cron-probe-hooks-blocked';
+const HOOKS_OTHER_SLUG = 'cron-probe-hooks-other';
+const CONNECTED_SLUG = 'cron-probe-connected';
+const PROBE_SLUGS = [PROBE_SLUG, BROKEN_SLUG, CLEAN_SLUG, ENTITLED_SLUG, AREAS_SLUG, HOOKS_BLOCKED_SLUG, HOOKS_OTHER_SLUG, CONNECTED_SLUG];
+/**
+ * A public https receiver the developer controls (a request bin), for the
+ * one check that needs a delivery to actually succeed. Without it that check
+ * SKIPs loudly: a probe cannot stand up a public https server, and safeFetch
+ * will not send anywhere else. `--require-receiver` turns the skip into a
+ * failure, for a run that must show a real delivery succeeding.
+ */
+const WEBHOOK_RECEIVER = process.env.PROBE_WEBHOOK_URL ?? '';
+const REQUIRE_RECEIVER = process.argv.includes('--require-receiver');
 
 /**
  * CRON_SECRET handlers that legitimately do not fan out: each takes one entity
@@ -124,6 +140,51 @@ function staticFanOutCheck(): void {
   record('every CRON_SECRET handler fans out per firm', missing.length === 0,
     `no fan-out and no recorded reason:\n${missing.map((m) => `      ${m}`).join('\n')}`);
 
+  // The practice-area crons (RFC 0001 phase 0c): Corporate Secretary's
+  // obligations roll forward only for firms with it installed, and the stored
+  // status refreshes only the subject types whose area is installed.
+  const obligations = fs.readFileSync(path.join(ROOT, 'app/api/cron/corporate-obligations/route.ts'), 'utf-8');
+  record('corporate-obligations fans out over Corporate Secretary only',
+    /forEachFirmWithFeature\(\s*'corporate_secretary'/.test(obligations),
+    'app/api/cron/corporate-obligations/route.ts does not call forEachFirmWithFeature(\'corporate_secretary\', …)');
+  const subjects = fs.readFileSync(path.join(ROOT, 'app/api/cron/subject-status/route.ts'), 'utf-8');
+  record('subject-status refreshes only the installed areas, and says which it skipped',
+    /SUBJECT_TYPE_FEATURE/.test(subjects) && /featureSkip\(/.test(subjects),
+    'app/api/cron/subject-status/route.ts no longer narrows by SUBJECT_TYPE_FEATURE with a visible skip');
+
+  // The webhook cron (RFC 0001 phase 1c) runs every minute and is the only
+  // sender. Nothing may call it with the secret to hurry it along: that is the
+  // call_app_api lesson, a credential sent by the app to itself.
+  // The manifest refresh (RFC 0001 phase 2a) runs only for firms with Connected apps.
+  const manifests = fs.readFileSync(path.join(ROOT, 'app/api/cron/app-manifests/route.ts'), 'utf-8');
+  record('app-manifests fans out over Connected apps only',
+    /forEachFirmWithFeature\(\s*'connected_apps'/.test(manifests),
+    'app/api/cron/app-manifests/route.ts does not call forEachFirmWithFeature(\'connected_apps\', …)');
+
+  // The catalog (RFC 0001 phase 3) refreshes the instance's catalogs once,
+  // then visits only firms with Connected apps.
+  const catalog = fs.readFileSync(path.join(ROOT, 'app/api/cron/app-catalog/route.ts'), 'utf-8');
+  record('app-catalog fans out over Connected apps only',
+    /forEachFirmWithFeature\(\s*'connected_apps'/.test(catalog),
+    'app/api/cron/app-catalog/route.ts does not call forEachFirmWithFeature(\'connected_apps\', …)');
+
+  const hooks = fs.readFileSync(path.join(ROOT, 'app/api/cron/app-webhooks/route.ts'), 'utf-8');
+  record('app-webhooks fans out per firm', /forEachActiveFirm\(/.test(hooks), 'app/api/cron/app-webhooks/route.ts does not call forEachActiveFirm');
+  const kickers: string[] = [];
+  for (const dir of ['app', 'lib']) {
+    const stack = [path.join(ROOT, dir)];
+    while (stack.length) {
+      const d = stack.pop()!;
+      for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+        const full = path.join(d, e.name);
+        if (e.isDirectory()) { if (e.name !== 'node_modules') stack.push(full); continue; }
+        if (!/\.(ts|tsx)$/.test(e.name) || full.endsWith(path.join('app-webhooks', 'route.ts'))) continue;
+        if (/['"`][^'"`\n]*\/api\/cron\/app-webhooks/.test(fs.readFileSync(full, 'utf-8'))) kickers.push(path.relative(ROOT, full));
+      }
+    }
+  }
+  record('nothing calls the webhook cron (no self-POST with the secret)', kickers.length === 0, `called from ${kickers.join(', ')}`);
+
   const stale = Object.keys(ENTITY_SCOPED).filter((k) => !fs.existsSync(path.join(ROOT, k)));
   if (stale.length > 0) console.warn(`Note: prune ENTITY_SCOPED entries that no longer exist: ${stale.join(', ')}`);
 }
@@ -173,7 +234,7 @@ function firmRows(json: Record<string, unknown> | null): FirmRow[] {
   return Array.isArray(rows) ? rows : [];
 }
 
-type ProbeFirms = { probe: string; broken: string; clean: string; entitled: string };
+type ProbeFirms = { probe: string; broken: string; clean: string; entitled: string; areas: string; hooksBlocked: string; hooksOther: string; connected: string };
 
 async function insertProbeFirm(slug: string, name: string, features: Record<string, boolean>): Promise<string> {
   const { data, error } = await service
@@ -194,8 +255,9 @@ async function insertAiAnalysisFirm(slug: string, name: string): Promise<string>
   const id = await insertProbeFirm(slug, name, { ai_analysis: true });
   const { error } = await service
     .from('firm_integrations')
-    .insert({ firm_id: id, feature: 'ai_analysis', enabled: true });
+    .insert({ firm_id: id, feature: 'ai_analysis', enabled: false });
   if (error) throw new Error(`firm_integrations insert for ${slug} failed: ${error.message}`);
+  await installForProbe(service, id, 'ai_analysis', 'cron-probe');
   return id;
 }
 
@@ -209,8 +271,31 @@ async function insertEntitledFirm(slug: string, name: string): Promise<string> {
   const id = await insertProbeFirm(slug, name, { sharepoint: true });
   const { error } = await service
     .from('firm_integrations')
-    .insert({ firm_id: id, feature: 'sharepoint', enabled: true });
+    .insert({ firm_id: id, feature: 'sharepoint', enabled: false });
   if (error) throw new Error(`firm_integrations insert for ${slug} failed: ${error.message}`);
+  await installForProbe(service, id, 'sharepoint', 'cron-probe');
+  return id;
+}
+
+/** Corporate Secretary installed and nothing else: Trademarks is off, so its marks are skipped. */
+async function insertAreasFirm(slug: string, name: string): Promise<string> {
+  const id = await insertProbeFirm(slug, name, { corporate_secretary: true });
+  const { error } = await service
+    .from('firm_integrations')
+    .insert({ firm_id: id, feature: 'corporate_secretary', enabled: false });
+  if (error) throw new Error(`firm_integrations insert for ${slug} failed: ${error.message}`);
+  await installForProbe(service, id, 'corporate_secretary', 'cron-probe');
+  return id;
+}
+
+/** Connected apps installed and nothing connected to it: the catalog cron runs it and finds nothing to do. */
+async function insertConnectedFirm(slug: string, name: string): Promise<string> {
+  const id = await insertProbeFirm(slug, name, { connected_apps: true });
+  const { error } = await service
+    .from('firm_integrations')
+    .insert({ firm_id: id, feature: 'connected_apps', enabled: false });
+  if (error) throw new Error(`firm_integrations insert for ${slug} failed: ${error.message}`);
+  await installForProbe(service, id, 'connected_apps', 'cron-probe');
   return id;
 }
 
@@ -222,7 +307,49 @@ async function provisionProbeFirms(): Promise<ProbeFirms> {
     broken: await insertAiAnalysisFirm(BROKEN_SLUG, 'Cron Probe Broken Firm'),
     clean: await insertAiAnalysisFirm(CLEAN_SLUG, 'Cron Probe Clean Firm'),
     entitled: await insertEntitledFirm(ENTITLED_SLUG, 'Cron Probe Entitled Firm'),
+    areas: await insertAreasFirm(AREAS_SLUG, 'Cron Probe Areas Firm'),
+    hooksBlocked: await insertHooksFirm(HOOKS_BLOCKED_SLUG, 'Cron Probe Hooks Firm (blocked)'),
+    hooksOther: await insertHooksFirm(HOOKS_OTHER_SLUG, 'Cron Probe Hooks Firm (other)'),
+    connected: await insertConnectedFirm(CONNECTED_SLUG, 'Cron Probe Connected Firm'),
   };
+}
+
+/** The Developer API installed, nothing else: an internal app's endpoints are added by the webhook check. */
+async function insertHooksFirm(slug: string, name: string): Promise<string> {
+  const id = await insertProbeFirm(slug, name, {});
+  await installDeveloperApiForProbe(service, id, 'cron-probe');
+  return id;
+}
+
+/**
+ * One firm's endpoint is on probe.localtest.me, a public name for 127.0.0.1,
+ * so its delivery must end `blocked_target`; the other firm's is on the
+ * developer's own receiver (PROBE_WEBHOOK_URL) and must succeed in the same
+ * run. Without a receiver the other firm's app is lawyer-level and its task
+ * is on a matter it is not on, so it ends `filtered` — processed in the same
+ * run, with no network — and the success check is skipped.
+ */
+async function webhookFixtures(firms: ProbeFirms): Promise<{ blockedEndpoint: string; otherEndpoint: string; receiver: boolean }> {
+  const receiver = (() => {
+    try { return WEBHOOK_RECEIVER ? new URL(WEBHOOK_RECEIVER) : null; } catch { return null; }
+  })();
+  const setup = async (firmId: string, opts: { role: 'admin' | 'lawyer'; host: string; url: string }) => {
+    const app = await createApiAppForProbe(service, firmId, {
+      name: 'Cron probe hooks', role: opts.role, scopes: ['matters:read', 'tasks:read'], webhookHosts: [opts.host], eventTypes: ['task.created'],
+      actorName: 'cron-probe',
+    });
+    const { endpoint } = await createEndpoint(firmId, app.installationId, { url: opts.url, events: ['task.created'] }, 'cron-probe');
+    const matter = mintId('matter');
+    let error = (await service.from('matters').insert({ notion_id: matter, name: 'Cron probe hooks matter', team_person_ids: ['cron-probe'], firm_id: firmId })).error;
+    if (!error) error = (await service.from('tasks').insert({ notion_id: mintId('task'), name: 'Cron probe hooks task', matter_id: matter, firm_id: firmId })).error;
+    if (error) throw new Error(`webhook fixture failed: ${error.message}`);
+    return endpoint.id;
+  };
+  const blockedEndpoint = await setup(firms.hooksBlocked, { role: 'admin', host: 'localtest.me', url: 'https://probe.localtest.me/hook' });
+  const otherEndpoint = receiver
+    ? await setup(firms.hooksOther, { role: 'admin', host: receiver.hostname, url: receiver.href })
+    : await setup(firms.hooksOther, { role: 'lawyer', host: 'localtest.me', url: 'https://probe.localtest.me/hook' });
+  return { blockedEndpoint, otherEndpoint, receiver: !!receiver };
 }
 
 /**
@@ -285,6 +412,45 @@ async function liveProbe(firms: ProbeFirms): Promise<void> {
       entitled ? `entitled firm row: ${JSON.stringify(entitled)}` : 'entitled firm is absent from the results');
   }
 
+  console.log('── practice areas: a removed area is skipped, visibly ──');
+  {
+    const { status, json, text } = await cronFetch('/api/cron/corporate-obligations?dryRun=1');
+    const rows = firmRows(json);
+    const off = rows.find((r) => r.firmId === probeFirmId);
+    const on = rows.find((r) => r.firmId === firms.areas);
+    record('corporate-obligations lists a firm without Corporate Secretary as skipped',
+      status === 200 && !!off && off.skipped === 'not_entitled',
+      off ? `HTTP ${status}; firm row: ${JSON.stringify(off)}` : `firm ABSENT — ${text}`);
+    record('control: corporate-obligations runs a firm with Corporate Secretary installed',
+      !!on && on.ok === true && on.skipped === undefined,
+      on ? `firm row: ${JSON.stringify(on)}` : `firm ABSENT — ${text}`);
+  }
+  {
+    const { status, json, text } = await cronFetch('/api/cron/subject-status');
+    const rows = firmRows(json) as (FirmRow & { result?: { skipped?: string[] } })[];
+    const areas = rows.find((r) => r.firmId === firms.areas);
+    const skipped = areas?.result?.skipped ?? [];
+    record('subject-status reports the removed area per type, and runs the installed one',
+      status === 200 && !!areas && areas.ok
+        && skipped.some((s) => s.startsWith('trademarks:'))
+        && !skipped.some((s) => s.startsWith('corporate_secretary:')),
+      areas ? `firm row: ${JSON.stringify(areas)}` : `firm ABSENT — ${text}`);
+  }
+
+  console.log('── the catalog: the instance once, then each firm with Connected apps ──');
+  {
+    const { status, json, text } = await cronFetch('/api/cron/app-catalog');
+    const rows = firmRows(json);
+    const off = rows.find((r) => r.firmId === probeFirmId);
+    const on = rows.find((r) => r.firmId === firms.connected);
+    record('app-catalog lists a firm without Connected apps as skipped',
+      status === 200 && Array.isArray(json?.catalogs) && !!off && off.skipped === 'not_entitled',
+      off ? `HTTP ${status}; firm row: ${JSON.stringify(off)}` : `firm ABSENT — ${text.slice(0, 300)}`);
+    record('control: app-catalog runs a firm with Connected apps installed, in the same response',
+      !!on && on.ok === true && on.skipped === undefined,
+      on ? `firm row: ${JSON.stringify(on)}` : `firm ABSENT — ${text.slice(0, 300)}`);
+  }
+
   console.log('── per-firm error isolation (broken fixture on one firm) ──');
   {
     await poisonFileUrls(firms.broken);
@@ -320,13 +486,44 @@ async function liveProbe(firms: ProbeFirms): Promise<void> {
       !!clean && clean.ok === true && clean.skipped === undefined,
       clean ? `clean firm row: ${JSON.stringify(clean)}` : 'clean firm is absent from the results');
   }
+  console.log('── webhooks: one firm’s blocked target is one firm’s ──');
+  {
+    const hooks = await webhookFixtures(firms);
+    const { status, json, text } = await cronFetch('/api/cron/app-webhooks');
+    const rows = firmRows(json) as (FirmRow & { result?: { skipped?: string; claimed?: number } })[];
+    const none = rows.find((r) => r.firmId === probeFirmId);
+    const blocked = rows.find((r) => r.firmId === firms.hooksBlocked);
+    const other = rows.find((r) => r.firmId === firms.hooksOther);
+    const statusOf = async (endpointId: string) => {
+      const { data } = await service.from('webhook_deliveries').select('status, last_error').eq('endpoint_id', endpointId);
+      return (data ?? []) as { status: string; last_error: string | null }[];
+    };
+    const [b, o] = await Promise.all([statusOf(hooks.blockedEndpoint), statusOf(hooks.otherEndpoint)]);
+    record('the webhook cron answers for every firm (200)', status === 200 && rows.length > 0, `HTTP ${status} — ${text}`);
+    record('a firm with no endpoints is in the results, skipped: no endpoints',
+      !!none && none.ok && none.result?.skipped === 'no endpoints', none ? JSON.stringify(none) : 'probe firm ABSENT');
+    record('a delivery to a name that resolves to 127.0.0.1 ends blocked_target, for that firm only',
+      !!blocked && blocked.ok && b.length === 1 && b[0].status === 'blocked_target',
+      `firm row ${JSON.stringify(blocked)}; deliveries ${JSON.stringify(b)}`);
+    record('the other firm’s delivery is processed in the same run',
+      !!other && other.ok && o.length === 1 && o[0].status !== 'pending' && o[0].status !== 'delivering' && o[0].status !== 'blocked_target',
+      `firm row ${JSON.stringify(other)}; deliveries ${JSON.stringify(o)}`);
+    if (hooks.receiver) {
+      record('the other firm’s delivery to its receiver succeeds', o[0]?.status === 'succeeded', `deliveries ${JSON.stringify(o)}`);
+    } else if (REQUIRE_RECEIVER) {
+      record('the other firm’s delivery to its receiver succeeds', false, 'PROBE_WEBHOOK_URL is not set, and --require-receiver was given');
+    } else {
+      console.log('  SKIP  the other firm’s delivery to its receiver succeeds — set PROBE_WEBHOOK_URL to a public https receiver you control (--require-receiver fails instead)');
+    }
+  }
 }
 
 async function teardown(): Promise<void> {
   const { data: firms } = await service.from('firms').select('id').in('slug', PROBE_SLUGS);
   const ids = (firms ?? []).map((f) => f.id as string);
   if (ids.length === 0) return;
-  for (const table of ['files', 'file_analyses', 'firm_integrations', 'audit_log']) {
+  await removeServiceAccountsForProbe(service, ids);
+  for (const table of ['files', 'file_analyses', 'firm_integrations', 'audit_log', 'tasks', 'chat_channels', 'matters']) {
     const { error } = await service.from(table).delete().in('firm_id', ids);
     if (error && !/does not exist/.test(error.message)) {
       throw new Error(`teardown of ${table} failed: ${error.message}`);

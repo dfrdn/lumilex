@@ -14,7 +14,7 @@ const ALL = Object.fromEntries(FEATURE_KEYS.map((k) => [k, true])) as FeatureFla
 describe('the default sidebars', () => {
   it('gives a lawyer the pages of a working day, the rest in More', () => {
     expect(hrefs(sidebarPagesForRole('lawyer', 'dashboard', ALL))).toEqual([
-      '/dashboard', '/dashboard/calendar',
+      '/dashboard', '/dashboard/calendar', '/dashboard/suggestions',
       '/dashboard/my-matters', '/dashboard/deliverables', '/dashboard/matters', '/dashboard/clients',
       '/dashboard/cases', '/dashboard/corporations', '/dashboard/trademarks',
       '/dashboard/drafting', '/dashboard/library', '/dashboard/search', '/dashboard/issuances',
@@ -34,7 +34,9 @@ describe('the default sidebars', () => {
     const shown = hrefs(sidebarPagesForRole('lawyer', 'dashboard', NONE));
     expect(shown).not.toContain('/dashboard/drafting');
     expect(shown).not.toContain('/dashboard/search');
-    expect(shown).toContain('/dashboard/library');
+    // The practice areas are switches too: a firm that removed the Library has no link to it.
+    expect(shown).not.toContain('/dashboard/library');
+    expect(hrefs(sidebarPagesForRole('lawyer', 'dashboard', { ...NONE, library: true }))).toContain('/dashboard/library');
   });
 });
 

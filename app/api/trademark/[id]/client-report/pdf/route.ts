@@ -3,6 +3,7 @@ import { getSession } from '@/lib/session';
 import { validateBody, trademarkClientReportPreviewSchema } from '@/lib/validation';
 import { loadClientReport, noReport, reportDocx, reportFileName } from '@/lib/trademarks/client-report-server';
 import { readEditedLetter, reportPdf } from '@/lib/client-reports/server';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 /** Converting the letter to PDF goes through Microsoft Graph. */
 export const maxDuration = 60;
@@ -18,6 +19,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'trademarks');
+  if (notInstalled) return notInstalled;
   const validation = await validateBody(req, trademarkClientReportPreviewSchema);
   if (!validation.success) return validation.response;
   const { event, letter, annexes, editedLetter } = validation.data;

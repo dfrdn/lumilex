@@ -5,6 +5,7 @@ import { filingCalendarSchema, validateBody } from '@/lib/validation';
 import { rowToFilingCalendarEntry } from '@/lib/corporations/filing-calendar';
 import { redateOpenFilings } from '@/lib/corporations/redate';
 import { logAudit, getClientIP } from '@/lib/audit';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 /**
  * PUT /api/corporation-calendar — set one year's AFS or ITR deadline for
@@ -16,6 +17,8 @@ import { logAudit, getClientIP } from '@/lib/audit';
 export async function PUT(req: Request) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
 
   const validation = await validateBody(req, filingCalendarSchema);
   if (!validation.success) return validation.response;
@@ -63,6 +66,8 @@ export async function PUT(req: Request) {
 export async function DELETE(req: Request) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
 
   const id = Number(new URL(req.url).searchParams.get('id'));
   if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ error: 'id is required' }, { status: 400 });

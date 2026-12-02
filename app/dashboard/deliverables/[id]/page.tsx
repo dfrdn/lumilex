@@ -2,6 +2,7 @@ import { getSession } from '@/lib/session';
 import { redirect } from 'next/navigation';
 import DeliverableDetail from '@/components/detail/DeliverableDetail';
 import { entityTitle } from '@/lib/page-metadata';
+import AppExtensions from '@/components/apps/AppExtensions';
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -19,6 +20,9 @@ export default async function DeliverableDetailPage({
   const { id } = await params;
 
   return (
-    <DeliverableDetail id={id} />
+    <>
+      <DeliverableDetail id={id} />
+      <AppExtensions firmId={session.firmId} location="deliverable" recordId={id} />
+    </>
   );
 }

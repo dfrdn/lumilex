@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { forEachActiveFirm } from '@/lib/tenancy/fan-out';
+import { forEachFirmWithFeature } from '@/lib/tenancy/fan-out';
 import { rollForwardObligations } from '@/lib/corporations/roll-forward';
 
 export const maxDuration = 60;
@@ -11,7 +11,8 @@ export const maxDuration = 60;
  * business-permit renewal task, for every registered company whose
  * `firm_files` switch says the firm files it, when the period still to fall
  * due isn't on the board yet (lib/corporations/roll-forward.ts). `dryRun=1`
- * reports what it would raise and writes nothing.
+ * reports what it would raise and writes nothing. A firm that has removed
+ * Corporate Secretary is listed as skipped, with the reason.
  *
  * Auth: CRON_SECRET via `Authorization: Bearer <secret>`. Service-role
  * throughout — there is no JWT on this path.
@@ -23,6 +24,8 @@ export async function GET(req: Request) {
   }
 
   const dryRun = new URL(req.url).searchParams.get('dryRun') === '1';
-  const results = await forEachActiveFirm(({ firm, db }) => rollForwardObligations(db, firm.id, { dryRun }));
+  const results = await forEachFirmWithFeature('corporate_secretary', ({ firm, db }) =>
+    rollForwardObligations(db, firm.id, { dryRun }),
+  );
   return NextResponse.json({ dryRun, results });
 }

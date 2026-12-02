@@ -6,6 +6,7 @@ import { TRADEMARK_SELECT, rowToTrademark } from '@/lib/trademark-row';
 import { logAudit, getClientIP } from '@/lib/audit';
 import { manilaToday } from '@/lib/dates';
 import { changePortalVisible, parsePortalSwitch } from '@/lib/portal/switch-access';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 // Whitelist of columns the PATCH endpoint will accept. Anything not in this
 // list is silently dropped. Status transitions go through the dedicated
@@ -124,6 +125,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'trademarks');
+  if (notInstalled) return notInstalled;
 
   const { id } = await params;
   const body = await req.json().catch(() => null);
@@ -264,6 +267,8 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'trademarks');
+  if (notInstalled) return notInstalled;
   const role = session.user.role;
   if (!role || !['admin', 'super_user', 'partner'].includes(role)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });

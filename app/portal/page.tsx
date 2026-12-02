@@ -22,7 +22,7 @@ export default async function PortalLandingPage() {
   const [rows, clientName, subjects] = await Promise.all([
     loadPortalMatters(db, session.user.clientId),
     getPortalClientName(session.firmId, session.user.clientId),
-    portalSubjects(db, session.user.clientId),
+    portalSubjects(db, session.firmId, session.user.clientId),
   ]);
   const workDelivered = await loadPortalWorkDelivered(
     db,

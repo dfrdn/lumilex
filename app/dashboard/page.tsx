@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { requireRouteAccess } from '@/lib/nav/guard';
+import { resolveFeatureFlags } from '@/lib/firm/features';
 
 import { Suspense } from 'react';
 import { getOpenTasks } from '@/lib/queries/tasks';
@@ -164,6 +165,11 @@ export default async function DashboardPage() {
   const now = new Date();
   const renderedAt = now.getTime();
 
+  // Where "overdue deadlines" leads when the Deadlines card isn't shown: the
+  // first practice area holding them that the firm has installed.
+  const areaFlags = await resolveFeatureFlags(firmId);
+  const deadlinesPage = areaFlags.cases ? '/dashboard/cases' : areaFlags.corporate_secretary ? '/dashboard/corporations' : '/dashboard/trademarks/deadlines';
+
   const pendingHref = shown.has('mydeliverables') ? '#my-deliverables' : shown.has('deliverables') ? '#deliverables' : '/dashboard/deliverables';
   const PendingLink = pendingHref.startsWith('#') ? 'a' : Link;
 
@@ -183,7 +189,7 @@ export default async function DashboardPage() {
                 deliverables: shown.has('mydeliverables') ? '#my-deliverables' : '/dashboard/deliverables',
                 tasks: shown.has('tasks') ? '#my-tasks' : '/dashboard/tasks',
                 inbox: shown.has('inbox') ? '#inbox' : '/dashboard/files',
-                deadlines: shown.has('deadlines') ? '#deadlines' : '/dashboard/cases',
+                deadlines: shown.has('deadlines') ? '#deadlines' : deadlinesPage,
               }}
             />
           </Suspense>
@@ -227,7 +233,7 @@ export default async function DashboardPage() {
       case 'deadlines':
         return (
           <Suspense fallback={<WidgetSkeleton id="deadlines" title="Deadlines" icon={<Hourglass className="w-5 h-5" />} />}>
-            <Deadlines userId={userId} withMe={withMe} />
+            <Deadlines firmId={firmId} userId={userId} withMe={withMe} />
           </Suspense>
         );
       case 'inbox':

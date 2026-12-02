@@ -20,7 +20,7 @@ export interface VerifiedObject {
  * rows for objects that aren't really there.
  */
 export async function verifyStorageObjects(
-  supabase: SupabaseClient,
+  supabase: Pick<SupabaseClient, 'storage'>,
   bucket: string,
   paths: string[],
 ): Promise<Map<string, VerifiedObject>> {

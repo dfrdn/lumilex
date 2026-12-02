@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Health, ItemState, Phase, TrackKey } from '@/lib/corporations/status';
+import { isAppInstalled } from '@/lib/apps/gate';
 
 /**
  * The client's companies, read from the stored status (subject_status and
@@ -100,27 +101,34 @@ export type ClientMatterLinks = Awaited<ReturnType<typeof clientMatterLinks>>;
 
 /**
  * The client's matters, and the subjects (companies, marks) those matters
- * cover that are shown in the portal.
+ * cover that are shown in the portal. A firm that has removed Corporate
+ * Secretary or Trademarks shows its clients no companies or no marks, however
+ * each one's portal switch stands; putting the area back shows them again.
  */
-export async function portalScope(db: SupabaseClient, clientId: string) {
-  const { links, matterName } = await clientMatterLinks(db, clientId);
+export async function portalScope(db: SupabaseClient, firmId: string, clientId: string) {
+  const [{ links, matterName }, companies, marks] = await Promise.all([
+    clientMatterLinks(db, clientId),
+    isAppInstalled(firmId, 'corporate-secretary'),
+    isAppInstalled(firmId, 'trademarks'),
+  ]);
   const candidates = [...new Set(links.map((l) => l.subject_id))];
   const typeOf = new Map<string, PortalSubjectType>();
   for (const ids of chunks(candidates)) {
-    const [{ data: corps }, { data: marks }] = await Promise.all([
-      db.from('corporations').select('id').in('id', ids).eq('portal_visible', true),
-      db.from('trademarks').select('id').in('id', ids).eq('portal_visible', true),
+    const none = Promise.resolve({ data: [] as { id: string }[] });
+    const [{ data: corps }, { data: markRows }] = await Promise.all([
+      companies ? db.from('corporations').select('id').in('id', ids).eq('portal_visible', true) : none,
+      marks ? db.from('trademarks').select('id').in('id', ids).eq('portal_visible', true) : none,
     ]);
     for (const r of corps ?? []) typeOf.set(r.id as string, 'corporation');
-    for (const r of marks ?? []) typeOf.set(r.id as string, 'trademark');
+    for (const r of markRows ?? []) typeOf.set(r.id as string, 'trademark');
   }
   const idsOf = (t: PortalSubjectType) => [...typeOf].filter(([, v]) => v === t).map(([k]) => k);
   return { companyIds: idsOf('corporation'), markIds: idsOf('trademark'), links, matterName };
 }
 
 /** Which kinds of subject the client has in the portal — decides the nav links. */
-export async function portalSubjects(db: SupabaseClient, clientId: string): Promise<{ companies: boolean; trademarks: boolean }> {
-  const s = await portalScope(db, clientId);
+export async function portalSubjects(db: SupabaseClient, firmId: string, clientId: string): Promise<{ companies: boolean; trademarks: boolean }> {
+  const s = await portalScope(db, firmId, clientId);
   return { companies: s.companyIds.length > 0, trademarks: s.markIds.length > 0 };
 }
 
@@ -187,8 +195,8 @@ async function nextItems(db: SupabaseClient, ids: string[]): Promise<Map<string,
   return out;
 }
 
-export async function loadPortalCompanies(db: SupabaseClient, clientId: string): Promise<PortalCompany[]> {
-  const { companyIds } = await portalScope(db, clientId);
+export async function loadPortalCompanies(db: SupabaseClient, firmId: string, clientId: string): Promise<PortalCompany[]> {
+  const { companyIds } = await portalScope(db, firmId, clientId);
   const out: PortalCompany[] = [];
   for (const ids of chunks(companyIds)) {
     const [{ data }, next] = await Promise.all([
@@ -204,10 +212,11 @@ export async function loadPortalCompanies(db: SupabaseClient, clientId: string):
 
 export async function loadPortalCompany(
   db: SupabaseClient,
+  firmId: string,
   clientId: string,
   companyId: string,
 ): Promise<PortalCompanyDetail | null> {
-  const { companyIds, links, matterName } = await portalScope(db, clientId);
+  const { companyIds, links, matterName } = await portalScope(db, firmId, clientId);
   if (!companyIds.includes(companyId)) return null;
   return buildPortalCompany(db, companyId, { links, matterName });
 }

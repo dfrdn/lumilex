@@ -1,4 +1,5 @@
 import { requireAreaAccess } from '@/lib/nav/guard';
+import { requireAppInstalled } from '@/lib/apps/gate';
 import { resolveFeatureFlags } from '@/lib/firm/features';
 import { FeatureProvider } from '@/components/FeatureProvider';
 import { getSavedSidebar } from '@/lib/queries/sidebar';
@@ -9,6 +10,7 @@ export const revalidate = 0;
 
 export default async function LiaisonLayout({ children }: { children: React.ReactNode }) {
   const session = await requireAreaAccess('/liaison');
+  await requireAppInstalled('liaison', session.firmId);
 
   // ChatProvider supplies the unread count the header's Chat button carries.
   return (

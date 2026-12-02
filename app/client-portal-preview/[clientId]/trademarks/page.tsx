@@ -12,6 +12,6 @@ export const dynamic = 'force-dynamic';
 export default async function PreviewTrademarksPage({ params }: { params: Promise<{ clientId: string }> }) {
   const session = await requirePreviewAccess();
   const { clientId } = await params;
-  const marks = await loadPortalTrademarks(getServiceDbForFirm(session.firmId), clientId);
+  const marks = await loadPortalTrademarks(getServiceDbForFirm(session.firmId), session.firmId, clientId);
   return <PortalTrademarksView marks={marks} basePath={`/client-portal-preview/${clientId}`} today={manilaToday()} />;
 }

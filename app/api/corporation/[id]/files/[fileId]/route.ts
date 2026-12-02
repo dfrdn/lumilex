@@ -5,6 +5,7 @@ import { getSupabaseServerAuthClient } from '@/lib/supabase-server';
 import { canSwitchPortal } from '@/lib/portal/switch-access';
 import { rowToCorporationFile } from '@/lib/corporation-row';
 import { logAudit, getClientIP } from '@/lib/audit';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 export async function DELETE(
   req: Request,
@@ -12,6 +13,8 @@ export async function DELETE(
 ) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
 
   const { id, fileId } = await params;
   const supabase = getServiceDbForFirm(session.firmId);
@@ -52,6 +55,8 @@ export async function PATCH(
 ) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
 
   const { id, fileId } = await params;
   const body = await req.json().catch(() => null);

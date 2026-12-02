@@ -3,6 +3,7 @@ import { headers } from 'next/headers';
 import { getSupabaseServerAuthClient } from '@/lib/supabase-server';
 import { getSupabase } from '@/lib/supabase';
 import type { UserRole } from '@/lib/queries/team';
+import { isFeatureAvailable } from '@/lib/firm/features';
 
 /**
  * Resolve the Supabase auth.users.id for the current request, honoring either
@@ -17,6 +18,12 @@ import type { UserRole } from '@/lib/queries/team';
  * lib/platform/auth.ts resolves a different table off the same auth user, and
  * a second copy of this would be a second place for the bearer/cookie
  * precedence rule to drift.
+ *
+ * An app's service account is never a caller here. Its auth user carries
+ * `app_metadata.lumilex_principal`, and is refused outright: the API reaches
+ * PostgREST as that account (lib/api/v1/principal-session.ts), but no session
+ * of it may sign in to a page or a staff route, whatever table it is in. An
+ * `lmx_` API key sent as a bearer is not a JWT at all and resolves to no user.
  */
 export async function getAuthUserId(): Promise<string | null> {
   const hdrs = await headers();
@@ -27,14 +34,19 @@ export async function getAuthUserId(): Promise<string | null> {
     const {
       data: { user },
     } = await getSupabase().auth.getUser(token);
-    return user?.id ?? null;
+    return user && !isPrincipal(user) ? user.id : null;
   }
 
   const supabase = await getSupabaseServerAuthClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  return user?.id ?? null;
+  return user && !isPrincipal(user) ? user.id : null;
+}
+
+/** An auth user that exists to be an app's service account. */
+function isPrincipal(user: { app_metadata?: Record<string, unknown> }): boolean {
+  return typeof user.app_metadata?.lumilex_principal === 'string';
 }
 
 export interface Session {
@@ -86,6 +98,12 @@ export const getSession = cache(async (): Promise<Session | null> => {
   };
 });
 
+/**
+ * A client's session, or null when there is none or the firm's portal is off.
+ * The portal answers only while `resolveFeature` says `portal` is available —
+ * entitled, installed under a current consent and not blocked on the instance
+ * — so every portal page and `/api/portal` handler refuses the moment it isn't.
+ */
 export const getPortalSession = cache(async (): Promise<PortalSession | null> => {
   const authUserId = await getAuthUserId();
   if (!authUserId) return null;
@@ -99,6 +117,7 @@ export const getPortalSession = cache(async (): Promise<PortalSession | null> =>
     .single();
 
   if (!row) return null;
+  if (!(await isFeatureAvailable(row.firm_id, 'portal'))) return null;
 
   return {
     firmId: row.firm_id,

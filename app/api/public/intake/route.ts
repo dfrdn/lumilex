@@ -4,6 +4,7 @@ import { getServiceDbForFirm } from '@/lib/tenancy/service-db';
 import { findFirmIdByHost } from '@/lib/firm/config';
 import { createNotificationsBatch } from '@/lib/notifications';
 import { getClientIP } from '@/lib/audit';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 // ── Public intake endpoint ───────────────────────────────────────────
 // Unauthenticated by design (excluded in proxy.ts). Defenses:
@@ -105,6 +106,9 @@ export async function POST(req: NextRequest) {
   if (!firmId) {
     return NextResponse.json({ error: 'Something went wrong. Please try again.' }, { status: 400 });
   }
+  // A firm that removed Prospects & proposals takes no submissions.
+  const notInstalled = await refuseUnlessAppInstalled(firmId, 'intake');
+  if (notInstalled) return notInstalled;
   const supabase = getServiceDbForFirm(firmId);
 
   // Durable cap: 3 submissions per email per day.

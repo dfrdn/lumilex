@@ -33,6 +33,7 @@ yarn-error.log*
 # env files (can opt-in for committing if needed)
 .env*
 !.env.local.example
+!examples/*/.env.example
 
 # vercel
 .vercel
@@ -46,8 +47,10 @@ next-env.d.ts
 # supabase cli cache
 supabase/.temp/
 
-# claude-mem memory cache
+# claude-mem memory cache (on a case-insensitive checkout this also matches
+# the developer docs' agents.md, which is tracked)
 AGENTS.md
+!docs/developers/agents.md
 .gstack/
 
 # scripts/render-brand-samples.ts output
@@ -59,3 +62,7 @@ AGENTS.md
 # Local Supabase stack state
 supabase/.temp/
 supabase/.branches/
+
+# The example notifier's signing key and tokens (examples/notifier/README.md)
+examples/notifier/.notifier-key.json
+examples/notifier/.notifier-state/

@@ -1,0 +1,36 @@
+{
+  "$schema": "../../public/schemas/rule-set.v1.json",
+  "format": "lumilex.rule-set/1",
+  "id": "tax_cta_petition",
+  "version": "1",
+  "name": "Filing of CTA Petition",
+  "triggerEventLabel": "Date of filing of Petition for Review with CTA",
+  "applicableMatterTypes": [
+    "Tax"
+  ],
+  "sources": [
+    {
+      "instrument": "A.M. No. 05-11-07-CTA",
+      "title": "Revised Rules of the Court of Tax Appeals"
+    }
+  ],
+  "contributors": [
+    {
+      "name": "Lumilex maintainers"
+    }
+  ],
+  "checkedBy": [],
+  "carriedOverFrom": "RULE_SETS constants",
+  "deadlines": [
+    {
+      "id": "tax_cta_answer",
+      "label": "File CIR's Answer",
+      "legalBasis": "CTA Rules, Rule 6, Sec. 3",
+      "daysFromTrigger": 30,
+      "calendarType": "calendar",
+      "entityType": "deliverable",
+      "isReglementary": false,
+      "notes": "30 days from service of petition. CIR's deadline — track for monitoring."
+    }
+  ]
+}

@@ -4,6 +4,7 @@
 
 import { getServiceDbForFirm } from '@/lib/tenancy/service-db';
 import { searchEmbeddingsByType } from '@/lib/ai/embeddings';
+import { isAppInstalled } from '@/lib/apps/gate';
 import type { KbKind, KbStatus } from '@/lib/ai/kb-types';
 
 export interface KbSearchHit {
@@ -21,12 +22,14 @@ export interface KbSearchHit {
  * Semantic search over KB page embeddings. Post-filters the global
  * match_embeddings results to source_type='kb_page' and resolves the page
  * rows. `statuses` defaults to lawyer-trusted pages (published + draft;
- * exclude archived/stale).
+ * exclude archived/stale). A firm that removed the Library gets nothing, so
+ * its pages never reach a drafting or review prompt.
  */
 export async function semanticKbSearch(
   query: string,
   opts: { firmId: string; limit?: number; kinds?: KbKind[]; statuses?: KbStatus[] },
 ): Promise<KbSearchHit[]> {
+  if (!(await isAppInstalled(opts.firmId, 'library'))) return [];
   const limit = opts.limit ?? 8;
   const statuses = opts.statuses ?? ['published', 'draft', 'review'];
 

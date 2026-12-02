@@ -36,6 +36,9 @@ interface AgentAuditParams extends Omit<AuditParams, 'performedBy' | 'performedB
    * the whole point of recording it.
    */
   onBehalfOf?: string;
+  /** For an agent a connected app brought: the app and the installation it runs in. */
+  appId?: string;
+  installationId?: string;
 }
 
 type AuditRow = Record<string, unknown>;
@@ -128,6 +131,7 @@ export function logAgentAudit(params: AgentAuditParams): void {
       actor_type: 'agent',
       agent_id: params.agentId,
       agent_run_id: params.agentRunId ?? null,
+      ...(params.installationId ? { app_id: params.appId ?? null, app_installation_id: params.installationId } : {}),
     };
   });
 }
@@ -195,6 +199,66 @@ export function logOperatorAuditAcrossFirms(
   params: Omit<OperatorAuditParams, 'firmId'>,
 ): void {
   for (const firmId of firmIds) logOperatorAudit({ ...params, firmId });
+}
+
+/** An action an app took through the API, as its service account. */
+interface AppAuditParams extends Omit<AuditParams, 'performedBy' | 'performedByName'> {
+  appId: string;
+  installationId: string;
+  tokenId: string;
+  /** The service account it acted as (`svc-…`). */
+  principalId: string;
+  /** The app's name as the firm knows it. */
+  appName: string;
+}
+
+/**
+ * Fire-and-forget audit log entry for an action an app took through
+ * /api/v1. Kept separate for the reason the other actor kinds are: work an app
+ * did must never read as a person's. `performed_by` is the service account,
+ * the row names the app, the installation and the key, and the name says
+ * "(app)" wherever the log is shown.
+ */
+export function logAppAudit(params: AppAuditParams): void {
+  write(params.firmId, async () => ({
+    entity_type: params.entityType,
+    entity_id: params.entityId ?? null,
+    entity_name: params.entityName ?? null,
+    action: params.action,
+    field_changed: params.fieldChanged ?? null,
+    old_value: params.oldValue ?? null,
+    new_value: params.newValue ?? null,
+    performed_by: params.principalId,
+    performed_by_name: params.appName.endsWith('(app)') ? params.appName : `${params.appName} (app)`,
+    ip_address: params.ipAddress ?? null,
+    actor_type: 'app',
+    app_id: params.appId,
+    app_installation_id: params.installationId,
+    api_token_id: params.tokenId,
+  }));
+}
+
+/**
+ * Fire-and-forget audit log entry for something Lumilex itself did on the
+ * instance's standing instructions — a catalog's revocation suspending an app.
+ * Neither a person, an operator nor an app made the change, and recording it
+ * as any of them would put it under an actor who did not. `performedBy` names
+ * the source in a stable form (`catalog:<catalog id>`).
+ */
+export function logSystemAudit(params: AuditParams): void {
+  write(params.firmId, async () => ({
+    entity_type: params.entityType,
+    entity_id: params.entityId ?? null,
+    entity_name: params.entityName ?? null,
+    action: params.action,
+    field_changed: params.fieldChanged ?? null,
+    old_value: params.oldValue ?? null,
+    new_value: params.newValue ?? null,
+    performed_by: params.performedBy,
+    performed_by_name: params.performedByName ?? 'Lumilex',
+    ip_address: null,
+    actor_type: 'system',
+  }));
 }
 
 /** Extract client IP from request headers */

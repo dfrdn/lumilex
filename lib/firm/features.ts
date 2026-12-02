@@ -14,15 +14,22 @@
 //                    `usePlatformEnv`.
 //   2. firm flag   — firms.settings.features[key] === true (the entitlement:
 //                    what this firm is signed up for) AND the firm_integrations
-//                    row exists with enabled = true (the switch on the
-//                    integration record itself). Either half missing is OFF.
+//                    row exists with enabled = true: the firm's install,
+//                    written only by apply_app_change (lib/apps/apply.ts)
+//                    when a partner installs the app. Either half missing is
+//                    OFF, and so is an install whose consent no longer
+//                    covers what the app sends out (`needs_reconsent`).
 //   3. credentials — for a BYO integration, every secret and config field the
 //                    integration needs is actually present.
+//
+// Before all three: an app the instance's operator has blocked is off
+// (`blocked_on_instance`), whatever the firm did.
 //
 // Call sites never re-derive any of that. They call resolveFeature() /
 // isFeatureAvailable() / requireFeature() and act on the answer.
 
 import { cache } from 'react';
+import { isAppSigningConfigured } from '@/lib/apps/signing-key';
 import { getFirmConfig, type FirmConfig } from '@/lib/firm/config';
 import {
   loadFirmIntegration,
@@ -44,6 +51,9 @@ import { isVoyageConfigured } from '@/lib/ai/voyage';
 import { isAnthropicConfigured } from '@/lib/ai/anthropic-config';
 import { isPushConfigured } from '@/lib/push';
 import { isFirecrawlConfigured } from '@/lib/issuances/firecrawl';
+import { loadBlockedApps } from '@/lib/apps/instance-policy';
+import { loadLiveInstallations } from '@/lib/apps/installations';
+import { featureBlocked, featureConsent, type FeatureConsent } from '@/lib/apps/feature-consent';
 
 /**
  * The key set, the `FeatureFlags` shape and the pure nav-visibility helper live
@@ -55,24 +65,34 @@ import { isFirecrawlConfigured } from '@/lib/issuances/firecrawl';
 export {
   FEATURE_KEYS,
   AI_FEATURE_KEYS,
+  PRACTICE_AREA_KEYS,
   isFeatureKey,
+  isPracticeAreaKey,
   isAiFeatureKey,
   featuresVisible,
   NO_FEATURES,
   type FeatureKey,
   type AiFeatureKey,
+  type PracticeAreaKey,
   type FeatureFlags,
 } from '@/lib/firm/feature-shape';
 
 export type FeatureReason =
   /** Available. */
   | 'ok'
+  /** Whoever runs this Lumilex blocked an app on this key. Checked first. */
+  | 'blocked_on_instance'
   /** firms.settings.features says this firm isn't signed up for it. */
   | 'not_entitled'
   /** No firm_integrations row — the same "unregistered means off" rule as agents. */
   | 'not_registered'
   /** The row exists and is switched off. */
   | 'switched_off'
+  /**
+   * Installed, but what the app sends out has widened since a partner
+   * approved it (or nobody ever did). Off until a partner re-consents.
+   */
+  | 'needs_reconsent'
   /** The platform env this feature depends on is absent. */
   | 'platform_unconfigured'
   /** A BYO integration whose own credentials or config are incomplete. */
@@ -157,6 +177,28 @@ const FEATURE_SPECS: Record<FeatureKey, FeatureSpec> = {
   ai_search: { platform: () => isVoyageConfigured(), byoSecrets: [], byoConfig: [] },
   ai_assistant: { platform: () => isAnthropicConfigured(), byoSecrets: [], byoConfig: [] },
   ai_client_chat: { platform: () => isAnthropicConfigured(), byoSecrets: [], byoConfig: [] },
+
+  // ── Practice areas ─────────────────────────────────────────────────
+  //
+  // This app serving its own routes over the firm's own records: nothing to
+  // configure, nothing sent anywhere by installing one.
+  liaison: { platform: () => true, byoSecrets: [], byoConfig: [] },
+  cases: { platform: () => true, byoSecrets: [], byoConfig: [] },
+  corporate_secretary: { platform: () => true, byoSecrets: [], byoConfig: [] },
+  trademarks: { platform: () => true, byoSecrets: [], byoConfig: [] },
+  intake: { platform: () => true, byoSecrets: [], byoConfig: [] },
+  library: { platform: () => true, byoSecrets: [], byoConfig: [] },
+
+  // The firm's own software, through /api/v1. This app serving its own
+  // routes; what each internal app may read, and where it sends it, is that
+  // app's own consent (lib/apps/internal.ts).
+  api_access: { platform: () => true, byoSecrets: [], byoConfig: [] },
+
+  // Outside software a partner installs by manifest (lib/apps/connected-manifest.ts).
+  // Each connected app's own consent names what it reads and where it sends it.
+  // Its panels' contexts are signed with the instance's own key, so without
+  // APP_SIGNING_KEY there is nothing to install (lib/apps/signing-key.ts).
+  connected_apps: { platform: isAppSigningConfigured, byoSecrets: [], byoConfig: [] },
 };
 
 /** True when this feature is a bring-your-own integration. */
@@ -224,6 +266,10 @@ export interface FeatureInputs {
   integration: FirmIntegration | null;
   /** spec.platform() — passed in so this stays pure and testable. */
   platformConfigured: boolean;
+  /** An app on this key is on the instance's block list. */
+  blocked: boolean;
+  /** Whether the firm's installs still cover what the key's apps send out. */
+  consent: FeatureConsent;
 }
 
 /**
@@ -233,11 +279,13 @@ export interface FeatureInputs {
 export function evaluateFeature(key: FeatureKey, inputs: FeatureInputs): FeatureState {
   const deny = (reason: FeatureReason): FeatureState => ({ key, available: false, reason });
 
+  if (inputs.blocked) return deny('blocked_on_instance');
   if (!inputs.entitled) return deny('not_entitled');
 
   const integration = inputs.integration;
   if (!integration) return deny('not_registered');
   if (!integration.enabled) return deny('switched_off');
+  if (inputs.consent !== 'ok') return deny('needs_reconsent');
 
   const spec = FEATURE_SPECS[key];
 
@@ -263,14 +311,23 @@ export function evaluateFeature(key: FeatureKey, inputs: FeatureInputs): Feature
 /** Resolve a feature for a firm. React-cached per request. */
 export const resolveFeature = cache(
   async (firmId: string, key: FeatureKey): Promise<FeatureState> => {
-    const firm = await getFirmConfig(firmId);
+    const [firm, blockedApps] = await Promise.all([getFirmConfig(firmId), loadBlockedApps()]);
+    if (featureBlocked(key, blockedApps)) {
+      return { key, available: false, reason: 'blocked_on_instance' };
+    }
     if (!isFeatureEnabled(firm, key)) {
       return { key, available: false, reason: 'not_entitled' };
     }
+    const [integration, installations] = await Promise.all([
+      loadFirmIntegration(firmId, key),
+      loadLiveInstallations(firmId),
+    ]);
     return evaluateFeature(key, {
       entitled: true,
-      integration: await loadFirmIntegration(firmId, key),
+      integration,
       platformConfigured: FEATURE_SPECS[key].platform(),
+      blocked: false,
+      consent: featureConsent(key, installations),
     });
   },
 );
@@ -293,9 +350,20 @@ export async function isFeatureAvailable(firmId: string, key: FeatureKey): Promi
  * answer for a single key, and both run the same matrix.
  */
 export const resolveFeatureFlags = cache(async (firmId: string): Promise<FeatureFlags> => {
-  const [firm, integrations] = await Promise.all([
+  const states = await resolveFeatureStates(firmId);
+  return Object.fromEntries(FEATURE_KEYS.map((key) => [key, states[key].available])) as FeatureFlags;
+});
+
+/**
+ * Every feature's state for one firm, reason included, from the same pair of
+ * reads as {@link resolveFeatureFlags}. The Apps page shows why an app is off.
+ */
+export const resolveFeatureStates = cache(async (firmId: string): Promise<Record<FeatureKey, FeatureState>> => {
+  const [firm, integrations, installations, blockedApps] = await Promise.all([
     getFirmConfig(firmId),
     loadFirmIntegrations(firmId),
+    loadLiveInstallations(firmId),
+    loadBlockedApps(),
   ]);
 
   return Object.fromEntries(
@@ -305,9 +373,11 @@ export const resolveFeatureFlags = cache(async (firmId: string): Promise<Feature
         entitled: isFeatureEnabled(firm, key),
         integration: integrations.get(key) ?? null,
         platformConfigured: FEATURE_SPECS[key].platform(),
-      }).available,
+        blocked: featureBlocked(key, blockedApps),
+        consent: featureConsent(key, installations),
+      }),
     ]),
-  ) as FeatureFlags;
+  ) as Record<FeatureKey, FeatureState>;
 });
 
 /** Throw unless the feature is available. For handlers that have nothing to return. */

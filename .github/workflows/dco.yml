@@ -1,0 +1,39 @@
+# Every commit in a pull request to the public repository carries a
+# Developer Certificate of Origin sign-off (CONTRIBUTING.md). The private
+# working repository is skipped: its commits are the maintainers' own and
+# reach the public one only as release snapshots.
+name: DCO
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  sign-off:
+    if: github.repository == 'dfrdn/lumilex'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Check every commit is signed off
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          missing=0
+          for sha in $(git rev-list --no-merges "$BASE..$HEAD"); do
+            if ! git show -s --format=%B "$sha" | grep -qE '^Signed-off-by: .+ <.+>$'; then
+              echo "::error::Commit $(git show -s --format='%h %s' "$sha") has no Signed-off-by line."
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "Add the sign-off with: git rebase --signoff $BASE && git push --force-with-lease"
+            echo "See CONTRIBUTING.md, 'Sign your commits (DCO)'."
+            exit 1
+          fi
+          echo "Every commit is signed off."

@@ -5,7 +5,8 @@
  * its convenience — is what matters: slug and invoice prefix checked against
  * the database's own CHECK patterns, a domain already claimed by another firm
  * refused rather than re-pointed, `firm_invoice_settings` written deliberately
- * incomplete, every `firm_integrations` row written disabled, the seed pack
+ * incomplete, every `firm_integrations` row registered (disabled, but for the
+ * practice areas, which are installed), the seed pack
  * inserted only where absent, the first admin created last with orphan cleanup.
  *
  * The operator form at `/platform/firms/new` needs exactly that behaviour. Two
@@ -41,7 +42,10 @@ import * as crypto from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getServiceDbForFirm } from '@/lib/tenancy/service-db';
 import { mintId } from '@/lib/ids';
-import { FEATURE_KEYS } from '@/lib/firm/feature-shape';
+import { FEATURE_KEYS, type FeatureKey } from '@/lib/firm/feature-shape';
+import { appsOnFeature } from '@/lib/apps/install-unit';
+import { consentDocument, grantOnConsent } from '@/lib/apps/consent';
+import { consentHash } from '@/lib/apps/consent-hash';
 import { invoicePlaceholder } from '@/lib/billing/firm-defaults';
 import {
   assertMatchesPattern,
@@ -51,6 +55,7 @@ import {
   type ProvisionConfig,
 } from './config';
 import { SEED_PACK, resolutionTemplateId } from './seed-pack';
+import { practiceAreaAppIds, practiceAreasToInstall } from './practice-areas';
 
 export type StepOutcome = 'created' | 'exists' | 'skipped';
 
@@ -330,18 +335,29 @@ async function ensureInvoiceSettings(
 }
 
 /**
- * Every registered feature, every one disabled. An unregistered feature is off
- * (lib/firm/features.ts), so writing the rows costs nothing and buys the
- * operator a complete switchboard: turn on what the firm bought, once its
- * credentials are in.
+ * Every registered feature, every one disabled but the practice areas. An
+ * unregistered feature is off (lib/firm/features.ts), so writing the rows
+ * costs nothing and gives the firm a complete set to install from.
  *
- * Never flips an existing row back off — an operator who enabled sharepoint
- * yesterday should not lose it to a re-run today.
+ * The practice areas the firm is entitled to are installed as they are
+ * registered, through apply_app_change (the one writer of `enabled`), with a
+ * consent row naming the operator. None of them sends anything out by being
+ * installed; the one thing two of them can send (client reports by email)
+ * stays off until a partner grants it.
+ *
+ * Fill what is absent, never overwrite what is present. Whether an area is
+ * still to install is read from its history, not from whether its row was
+ * just written: an entitled area whose switch is off and which has never had
+ * an installation or a consent row is installed, so a re-run finishes a run
+ * that stopped part way. An area a partner removed keeps its removed
+ * installation and its uninstall consent, so a re-run never puts it back,
+ * and nothing is ever switched off.
  */
 async function ensureIntegrations(
   db: SupabaseClient,
   firmId: string,
   record: Recorder,
+  actor: ProvisionActor,
 ): Promise<void> {
   const scoped = getServiceDbForFirm(firmId, db);
   const { data, error: readErr } = await scoped
@@ -363,9 +379,68 @@ async function ensureIntegrations(
   record(
     'firm_integrations',
     missing.length > 0 ? 'created' : 'exists',
-    `${missing.length} registered disabled, ${present.size} already present` +
+    `${missing.length} registered, ${present.size} already present` +
       (enabled.length > 0 ? ` (enabled: ${enabled.join(', ')} — left on)` : ''),
   );
+
+  const { data: firm, error: firmErr } = await db.from('firms').select('settings').eq('id', firmId).single();
+  if (firmErr) fail(`firms read failed: ${firmErr.message}`);
+  const entitled = ((firm?.settings as { features?: Record<string, boolean> } | null)?.features ?? {});
+  const appIds = practiceAreaAppIds(entitled, present);
+  const touched = new Set<string>();
+  if (appIds.length > 0) {
+    const [installs, consents] = await Promise.all([
+      scoped.from('app_installations').select('app_id').in('app_id', appIds),
+      scoped.from('app_consents').select('app_id').in('app_id', appIds),
+    ]);
+    if (installs.error) fail(`app_installations read failed: ${installs.error.message}`);
+    if (consents.error) fail(`app_consents read failed: ${consents.error.message}`);
+    for (const row of [...(installs.data ?? []), ...(consents.data ?? [])]) touched.add(row.app_id as string);
+  }
+  const { install: areas, leftOff: left } = practiceAreasToInstall(entitled, present, touched);
+  for (const key of areas) await installPreinstalled(db, firmId, key, actor);
+  record(
+    'practice areas',
+    areas.length > 0 ? 'created' : 'exists',
+    [
+      areas.length > 0 ? `installed: ${areas.join(', ')}` : 'none to install',
+      left.length > 0 ? `left off, as the firm decided: ${left.join(', ')}` : '',
+    ].filter(Boolean).join('; '),
+  );
+}
+
+/** Who provisions: the operator signed in to /platform, or whoever ran the script. */
+export interface ProvisionActor {
+  id: string | null;
+  name: string;
+}
+
+async function installPreinstalled(db: SupabaseClient, firmId: string, key: FeatureKey, actor: ProvisionActor): Promise<void> {
+  const unit = appsOnFeature(key);
+  const document = consentDocument(unit);
+  const { error } = await getServiceDbForFirm(firmId, db).rpc('apply_app_change', {
+    p_firm_id: firmId,
+    p_effect: 'install',
+    p_app_ids: unit.map((a) => a.id),
+    p_feature: key,
+    p_expected: { installation: 'none' },
+    p_install: {
+      kind: 'builtin',
+      origin: 'provisioned',
+      app_version: 'builtin',
+      granted_disclosures: grantOnConsent(document.disclosures, null),
+    },
+    p_consent: {
+      action: 'provisioned',
+      actor_type: 'operator',
+      actor_id: actor.id,
+      actor_name: actor.name,
+      consent_hash: consentHash(document),
+      consent: document,
+    },
+    p_request_id: null,
+  });
+  if (error) fail(`installing ${key} failed: ${error.message}`);
 }
 
 // ── Seed pack ────────────────────────────────────────────────────────
@@ -653,6 +728,8 @@ export interface ProvisionOptions {
   adminPassword?: string;
   /** Called as each step lands, for the script's running output. */
   onStep?: (step: ProvisionStep) => void;
+  /** Recorded on the practice areas' install. Absent: the provisioning script. */
+  actor?: ProvisionActor;
 }
 
 export interface ProvisionResult {
@@ -666,6 +743,7 @@ export async function provisionFirm(
   options: ProvisionOptions,
 ): Promise<ProvisionResult> {
   const { db, adminPassword, onStep } = options;
+  const actor = options.actor ?? { id: null, name: 'scripts/provision-firm.ts' };
 
   // Validation is inside the run, not beside it: a caller that forgot to
   // pre-flight must not be the caller that creates a firm with a slug the
@@ -682,7 +760,7 @@ export async function provisionFirm(
   const firmId = await ensureFirm(db, config, record);
   await ensureDomain(db, firmId, config, record);
   await ensureInvoiceSettings(db, firmId, config, record);
-  await ensureIntegrations(db, firmId, record);
+  await ensureIntegrations(db, firmId, record, actor);
   await seedPack(db, firmId, config.slug, record);
   const admin = await ensureAdmin(db, firmId, config, adminPassword, record);
 

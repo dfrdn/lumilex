@@ -7,6 +7,7 @@ import { MARK_SCOPES, MARK_SCOPE_LABEL, markMatterLinks } from '@/lib/trademarks
 import { TRADEMARK_SELECT, rowToTrademark } from '@/lib/trademark-row';
 import { validateBody } from '@/lib/validation';
 import { logAudit, getClientIP } from '@/lib/audit';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 const schema = z.object({
   scope: z.enum(MARK_SCOPES),
@@ -17,6 +18,8 @@ const schema = z.object({
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'trademarks');
+  if (notInstalled) return notInstalled;
   const { id } = await params;
   const supabase = await getSupabaseServerAuthClient();
   return NextResponse.json({ links: await markMatterLinks(supabase, id) });
@@ -31,6 +34,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'trademarks');
+  if (notInstalled) return notInstalled;
 
   const validation = await validateBody(req, schema);
   if (!validation.success) return validation.response;

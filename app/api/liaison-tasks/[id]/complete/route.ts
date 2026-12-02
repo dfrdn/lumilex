@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/session';
 import { getSupabaseServerAuthClient } from '@/lib/supabase-server';
 import { getServiceDbForFirm } from '@/lib/tenancy/service-db';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 /**
  * Mark an errand completed and record both transportation ledgers from the zone's
@@ -29,6 +30,8 @@ export async function POST(
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'liaison');
+  if (notInstalled) return notInstalled;
   const role = session.user.role;
   const me = session.user.notionUserId;
 

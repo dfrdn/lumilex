@@ -3,6 +3,7 @@ import { getSession } from '@/lib/session';
 import { getSupabaseServerAuthClient } from '@/lib/supabase-server';
 import { rowToResolution } from '@/lib/corporation-row';
 import { logAudit, getClientIP } from '@/lib/audit';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 interface Ctx {
   params: Promise<{ id: string; resolutionId: string }>;
@@ -25,6 +26,8 @@ const PATCH_COLUMNS: Record<string, string> = {
 export async function GET(_req: Request, { params }: Ctx) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
   const { id, resolutionId } = await params;
   const supabase = await getSupabaseServerAuthClient();
   const { data } = await supabase
@@ -40,6 +43,8 @@ export async function GET(_req: Request, { params }: Ctx) {
 export async function PATCH(req: Request, { params }: Ctx) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
   const { id, resolutionId } = await params;
   const body = await req.json().catch(() => null);
   if (!body || typeof body !== 'object') return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
@@ -75,6 +80,8 @@ export async function PATCH(req: Request, { params }: Ctx) {
 export async function DELETE(req: Request, { params }: Ctx) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
   const { id, resolutionId } = await params;
   const supabase = await getSupabaseServerAuthClient();
   const { data: deleted, error } = await supabase

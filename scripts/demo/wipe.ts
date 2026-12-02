@@ -58,7 +58,10 @@ async function main() {
     if (n > 0) console.log(`  storage ${bucket.id.padEnd(18)} ${n} objects`);
   }
 
-  let remaining = [...TENANT_TABLES];
+  // The consent trail is append-only until its firm is gone; it and the rows
+  // it points at go with the firms delete's cascade at the end.
+  const WITH_THE_FIRM = new Set(['app_consents', 'app_installations', 'app_install_requests']);
+  let remaining = [...TENANT_TABLES].filter((t) => !WITH_THE_FIRM.has(t));
   for (let pass = 0; pass < 8 && remaining.length > 0; pass++) {
     const stuck: string[] = [];
     for (const table of remaining) {

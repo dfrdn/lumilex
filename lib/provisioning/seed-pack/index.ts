@@ -18,7 +18,9 @@
  *   - `drafting_style_profiles` — derived from the firm's finalized work by
  *     scripts/build-style-profiles.ts, never seeded.
  *   - `transportation_zones` — the firm's own errand geography and costs.
- *   - `ph_holidays`, `rule_sets`, `rule_deadlines` — global tables, already seeded.
+ *   - `ph_holidays` — a global table, already seeded.
+ *   - `rule_sets`, `rule_deadlines` — content, not seed: `npm run content:import`
+ *     loads the deadline rule sets from data/rule-sets/, with the law.
  *   - `'placeholder'`-mode document templates — those are DOCX files in the
  *     `templates` bucket, uploaded per firm, not data.
  */

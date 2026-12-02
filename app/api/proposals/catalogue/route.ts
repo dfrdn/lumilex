@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSession } from '@/lib/session';
 import { loadProposalCatalogue, loadRecipientOptions } from '@/lib/engagement-proposal/catalogue';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 const PIPELINE_ROLES = new Set(['partner', 'admin', 'super_user']);
 
@@ -10,6 +11,8 @@ export async function GET() {
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'intake');
+  if (notInstalled) return notInstalled;
   if (!PIPELINE_ROLES.has(session.user.role ?? '')) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }

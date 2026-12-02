@@ -27,6 +27,14 @@ export const FEATURE_KEYS = [
   'ai_search',
   'ai_assistant',
   'ai_client_chat',
+  'liaison',
+  'cases',
+  'corporate_secretary',
+  'trademarks',
+  'intake',
+  'library',
+  'api_access',
+  'connected_apps',
 ] as const;
 
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
@@ -70,6 +78,30 @@ export const AI_FEATURE_KEYS = [
 ] as const;
 
 export type AiFeatureKey = (typeof AI_FEATURE_KEYS)[number];
+
+/**
+ * The practice areas: built-in apps a firm may remove and put back. Each is
+ * installed for every firm when it is provisioned (and was carried over for
+ * every firm that existed before it had a switch), discloses nothing when
+ * installed, and needs no platform service. Uninstalling one hides its pages,
+ * refuses its API with 404 `app_not_installed`, skips it in the crons and
+ * leaves its records untouched. lib/apps/registry.ts marks the same apps
+ * `preinstalled`; registry.test.ts holds the two lists equal.
+ */
+export const PRACTICE_AREA_KEYS = [
+  'liaison',
+  'cases',
+  'corporate_secretary',
+  'trademarks',
+  'intake',
+  'library',
+] as const;
+
+export type PracticeAreaKey = (typeof PRACTICE_AREA_KEYS)[number];
+
+export function isPracticeAreaKey(value: string): value is PracticeAreaKey {
+  return (PRACTICE_AREA_KEYS as readonly string[]).includes(value);
+}
 
 export function isAiFeatureKey(value: string): value is AiFeatureKey {
   return (AI_FEATURE_KEYS as readonly string[]).includes(value);

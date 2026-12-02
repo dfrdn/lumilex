@@ -1,0 +1,57 @@
+{
+  "$schema": "../../public/schemas/rule-set.v1.json",
+  "format": "lumilex.rule-set/1",
+  "id": "litigation_adverse_judgment",
+  "version": "1",
+  "name": "Receipt of Adverse Judgment",
+  "triggerEventLabel": "Date of receipt of judgment or final order",
+  "applicableMatterTypes": [
+    "Litigation"
+  ],
+  "sources": [
+    {
+      "instrument": "A.M. No. 19-10-20-SC",
+      "title": "2019 Amendments to the 1997 Rules of Civil Procedure",
+      "url": "https://sc.judiciary.gov.ph/wp-content/uploads/2022/08/2019-rules-of-civil-procedure.pdf"
+    }
+  ],
+  "contributors": [
+    {
+      "name": "Lumilex maintainers"
+    }
+  ],
+  "checkedBy": [],
+  "carriedOverFrom": "RULE_SETS constants",
+  "deadlines": [
+    {
+      "id": "notice_of_appeal",
+      "label": "File Notice of Appeal",
+      "legalBasis": "Rule 41, Sec. 3, 2019 Amended Rules",
+      "daysFromTrigger": 15,
+      "calendarType": "calendar",
+      "entityType": "deliverable",
+      "isReglementary": true,
+      "notes": "15 calendar days from notice of judgment. Jurisdictional — non-extendable."
+    },
+    {
+      "id": "record_on_appeal",
+      "label": "File Record on Appeal",
+      "legalBasis": "Rule 41, Sec. 3, 2019 Amended Rules",
+      "daysFromTrigger": 30,
+      "calendarType": "calendar",
+      "entityType": "deliverable",
+      "isReglementary": true,
+      "notes": "Required only in special proceedings and multiple/separate appeals."
+    },
+    {
+      "id": "appellants_brief",
+      "label": "File Appellant's Brief",
+      "legalBasis": "Rule 44, Sec. 7",
+      "daysFromTrigger": 45,
+      "calendarType": "calendar",
+      "entityType": "deliverable",
+      "isReglementary": false,
+      "notes": "45 days from receipt of notice from clerk of court. Extendable for good cause."
+    }
+  ]
+}

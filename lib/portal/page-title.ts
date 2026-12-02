@@ -29,7 +29,7 @@ export async function portalSubjectTitle(id: string, fallback: string): Promise<
   const session = await getPortalSession();
   if (!session) return fallback;
   const db = getServiceDbForFirm(session.firmId);
-  const { companyIds, markIds } = await portalScope(db, session.user.clientId);
+  const { companyIds, markIds } = await portalScope(db, session.firmId, session.user.clientId);
   if (!companyIds.includes(id) && !markIds.includes(id)) return fallback;
   const { data } = await db.from('subject_status').select('name').eq('subject_id', id).maybeSingle();
   return (data?.name as string | null)?.trim() || fallback;

@@ -6,6 +6,7 @@ import { rowToCorporation } from '@/lib/corporation-row';
 import { CORPORATE_SCOPES, CORPORATION_SELECT, setMatterLink } from '@/lib/corporations/matter-links';
 import { validateBody } from '@/lib/validation';
 import { logAudit, getClientIP } from '@/lib/audit';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 const schema = z.object({
   scope: z.enum(CORPORATE_SCOPES),
@@ -20,6 +21,8 @@ const schema = z.object({
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
 
   const validation = await validateBody(req, schema);
   if (!validation.success) return validation.response;

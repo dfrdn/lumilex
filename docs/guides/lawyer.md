@@ -13,6 +13,7 @@ This guide covers daily work for everyone with the `lawyer` or `partner` role. P
 - [Internal deliverables](#internal-deliverables)
 - [Filings](#filings)
 - [Tasks](#tasks)
+- [Suggestions from apps](#suggestions-from-apps)
 - [Meetings and hearings](#meetings-and-hearings)
 - [My DTR — logging time](#my-dtr--logging-time)
 - [Leave, reimbursements, and feedback](#leave-reimbursements-and-feedback)
@@ -28,6 +29,9 @@ This guide covers daily work for everyone with the `lawyer` or `partner` role. P
 - [Corporations](#corporations)
 - [Clients](#clients)
 - [Partner only](#partner-only)
+- [Apps: installing, approving and removing](#apps-installing-approving-and-removing)
+- [Connecting your own systems](#connecting-your-own-systems)
+  - [Webhooks for your own systems](#webhooks-for-your-own-systems)
 - [Irreversible actions](#irreversible-actions)
 - [When something looks wrong](#when-something-looks-wrong)
 
@@ -90,6 +94,7 @@ flowchart TD
 
 Your working loop is the [Dashboard](common.md#the-dashboard): clear **Needs attention**, take **Up next**, work down **My deliverables** step by step, mark today's hearings and meetings attended in **Today's schedule**, and log time as you go. Switch on **Recent files** under **Customize** if you want new documents on your matters on the board too. Lawyer-specific notes:
 
+- **Suggestions** sits under Calendar when your firm has installed Connected apps: tasks and deadlines an outside app suggests for your matters, waiting for you to accept or dismiss (see [Suggestions from apps](#suggestions-from-apps)).
 - The sidebar's **Matters** group holds **My Matters**, **My Deliverables**, **Matters** and **Clients**; **Practice** holds Cases, Corporations and Trademarks. Tasks, Files, Matter Groups, Affidavit Review, Red Team and **Documents** (the Document Generator) are under **More** — pin any of them to your sidebar with **Customize** if you use it daily (see [Finding your way around](common.md#finding-your-way-around)).
 - List pages (Matters, Deliverables, the Calendar's Hearings and Meetings tabs, Tasks, …) open on your own work — as a lawyer you see your own items (the count reads "· mine"); partners switch between **Mine** and **All**. A second toggle (**Active**, or **Upcoming** on Hearings and Meetings) is on by default and hides finished items; click it to see everything.
 - The cards across the top of a list are filters: on Deliverables, **Overdue**, **Due in 7 days**, **In review**, **Awaiting client**; on Hearings, **Today**, **Next 7 days**, **No outcome recorded** (past 90 days), **Upcoming**; on Meetings, the same with **Not marked attended**; on Matters, **Ongoing**, **Going quiet**, **No team**, **Archived**. Click one to narrow the table, click it again to clear it.
@@ -104,7 +109,7 @@ Every matter, with name, code, client, type, status, and team.
 ![The All Matters list with status and type filters](images/lawyer/matters-list.png)
 
 - The list opens on **Ongoing** matters (the **Active** toggle). Turn it off, or use the **Status** filter or the **Archived** card, to find **Done** and **Archived** matters. **Going quiet** shows ongoing matters that have been idle long enough to be heading for auto-archive; **No team** shows ongoing matters nobody is assigned to.
-- **Type** determines the middle segment of the matter code: Retainer (10), Litigation (20), Labor (30), Special Project (40), Tax (50), Immigration (60), Intellectual Property (90).
+- **Type** determines the middle segment of the matter code: Retainer (10), Litigation (20), Labor (30), Special Project (40), Tax (50), Immigration (60), Incorporation (70), Post-Incorporation (71), Corporate Housekeeping (72), Intellectual Property (90).
 
 ### Matter detail (`/dashboard/matters/[id]`)
 
@@ -126,7 +131,7 @@ The matter page is the hub for everything about an engagement.
 
 **Case** — on a Litigation or Labor matter (and on any matter already linked to one) a **Case** card lists the [cases](#cases) the matter covers, each with where it stands, its docket, and its status. Lawyers, partners and admins see **Start a case** (or **Another case**), which opens a new case with the matter's name as its working title and the matter already handling it.
 
-**Deadline chains and SOL** — on court matters, confirmed procedural triggers (a summons served, an adverse decision received) produce a chain of reglementary deadlines, marked "jurisdictional, non-extendable" where they are. Each deadline shows its legal basis; when that names a Rules of Court provision ("Rule 41, Sec. 3"), it links to the section in its book of the Rules in the Library. A statute-of-limitations banner counts down where one is set. Editing tolling or deleting chains is for partners/admin.
+**Deadline chains and SOL** — on court matters, confirmed procedural triggers (a summons served, an adverse decision received) produce a chain of reglementary deadlines, marked "jurisdictional, non-extendable" where they are. When you pick the rule set, each one says whether it **Comes with Lumilex** or is **Your firm's own** — a firm copy of a set reads "(firm copy)" after the original's name. Each deadline shows its legal basis; when that names a Rules of Court provision ("Rule 41, Sec. 3"), it links to the section in its book of the Rules in the Library. A statute-of-limitations banner counts down where one is set. Starting a chain, editing tolling and deleting chains are for partners and admins; lawyers see them.
 
 **Work sections** — tabbed lists of the matter's **Deliverables / Tasks / Hearings / Filings / Meetings**, each with counts, search, and an Active Only toggle. A red dot on Tasks means something is overdue.
 
@@ -151,7 +156,7 @@ Your assigned matters with two personal annotations nobody else sees: **Notes** 
 
 **If you are a client's relationship partner**, My Matters also lists every matter of the clients you are relationship partner for, whether or not you are staffed on them, and a switch appears: **All**, **On team** (only the matters you are on), **My clients** (only your clients' matters). A matter you are not staffed on carries a **Relationship** tag, and the **Client** column is on for you by default. Under **My clients**, an overview card per client counts its matters, its overdue deliverables, its hearings in the next 14 days, and its ongoing matters idle 30 days or more — the clients needing a look come first. Click a card to narrow the table to that client; click it again (or the client chip above the table) to show every client. You see only matters your role could already open.
 
-**Working with** narrows the list to matters you share with a particular colleague — "only my matters with CMR". The dropdown lists the active lawyers on your matters' teams (never yourself), most-shared first, each with the number of matters you share; where the list runs long, a **Find a colleague…** box appears above it. Select several people and you get the matters where **all** of them are on the team, not any of them. Whoever you've picked is ringed and pulled to the front of the **Team** column, so you can see why a row matched. **Clear** drops the filter.
+**Working with** narrows the list to matters you share with a particular colleague — "only my matters with this associate". The dropdown lists the active lawyers on your matters' teams (never yourself), most-shared first, each with the number of matters you share; where the list runs long, a **Find a colleague…** box appears above it. Select several people and you get the matters where **all** of them are on the team, not any of them. Whoever you've picked is ringed and pulled to the front of the **Team** column, so you can see why a row matched. **Clear** drops the filter.
 
 Two things worth knowing: the person list follows the **status** filter, so the counts describe the matters you're actually looking at (it counts only matters you are on, never your clients' other matters), and switching status keeps your selection — pick someone under Ongoing, switch to Done, and you're looking at your finished matters with them. That can legitimately come back empty ("No shared matters in this view"); **Clear** is still there.
 
@@ -194,12 +199,16 @@ Deliverables are the heart of Lumilex: every pleading, contract, letter, or repo
 | **Mark as Finalized** | Pre-finalized | → Outbox |
 | **Mark as Filed/Sent Out** | Outbox | → Filed or Sent out (terminal); asks the day it went out |
 | **Awaiting Client** | any active status | pauses it without losing its place |
-| **Archive** | any non-filed status | → Archived; clears everyone's queue |
+| **Archive** | any status but Filed or Sent out | → Archived; clears everyone's queue |
+
+Internal deliverables have their own two buttons (**Submit**, **Acknowledge**) and neither **Awaiting Client** nor **Archive**.
 
 Two rules apply to every forward handoff (For Review, For Revision, For Finalization, Mark as Pre-finalized, Submit):
 
 1. **A comment is required.** The comment modal supports rich text, @mentions, and file attachments — attaching files creates the next numbered **version**.
 2. **A time entry is prompted.** After the action, a pre-filled Add DTR form pops up with the right task (Draft / Review and Revise / Finalize) so the hours get logged at the moment of handoff. Don't skip it — this is where billing comes from.
+
+**Mark as Finalized** asks for a comment too, but prompts no time entry. **Start Drafting**, **Mark as Filed/Sent Out**, **Acknowledge**, **Awaiting Client** and **Archive** ask for neither.
 
 **Mark as Filed/Sent Out** asks **Filed or sent on** — today unless you change it. Recording a filing after the fact? Pick the day it actually went out; a future day is refused. That day is what the deliverable is measured against its deadline with, and you can correct it later on the detail page.
 
@@ -262,11 +271,28 @@ Internal deliverables (memos, opinions, and other work that never leaves the fir
 
 ## Filings
 
-A **filing** is not a separate thing you create — it's the system's view of any External deliverable that has an external due date on a court matter (one with a case title, number or court). The **Filings** view of My Deliverables (`/dashboard/deliverables?view=filings`) lists them with status, date, and whether the filed copy has been uploaded; a filing opens as the deliverable it is. Filing rows in the dashboard's **Today's schedule** carry a **Mark as Filed** button.
+A **filing** is not a separate thing you create — it's the system's view of any deliverable that has an external due date on a court matter (one with a case title, number or court). The **Filings** view of My Deliverables (`/dashboard/deliverables?view=filings`) lists them with status, date, and whether the filed copy has been uploaded; a filing opens as the deliverable it is. The dashboard's **Today's schedule** shows the External ones among them, each with a **Mark as Filed** button.
 
 ## Tasks
 
-Lightweight to-dos, assigned to people, optionally on a matter. The list (`/dashboard/tasks`) has an inline **Done** checkbox; the detail page adds comments and a big **Mark as done** toggle. Statuses: Not started / In progress / Done. You can complete tasks assigned to you even on matters you're not formally on.
+Lightweight to-dos, assigned to people, usually on a matter. **All Tasks** (`/dashboard/tasks`, under **More**) lists open tasks, and which ones depends on your role:
+
+- **As a lawyer** you see the tasks on matters whose team you are on, plus every task assigned to you — on a matter you're not on, or on no matter at all. You don't see other people's tasks on matters you aren't staffed on.
+- **Partners** (and admins and finance) see every task in the firm, including tasks on no matter.
+
+The list has an inline **Done** checkbox; the detail page adds comments and a big **Mark as done** toggle. Statuses: Not started / In progress / Done. You can open and complete a task assigned to you even on a matter you're not on; a task is changed by its assignees, partners and admins.
+
+## Suggestions from apps
+
+Some software your firm installed from outside — a docket watcher, say — can **suggest** work on your matters: a task, or a deadline chain counted from a date. It never does it itself. Suggestions wait on **Suggestions** (`/dashboard/suggestions`, near the top of the sidebar, with a count of how many are waiting for you), and nothing happens until someone accepts one.
+
+- **You see suggestions for the matters you are on** (partners, admins and finance, every matter), grouped by matter. Each is marked **Suggested by an outside app**, with the app's name and **the address it comes from**, the agent that made it, what the app says about why, how sure it says it is, its links (they open the app's pages in a new tab) and **Accepting creates** — exactly the task or the deadlines it would make, with their dates.
+- **Accept** creates it **as you**: the task or the chain is yours in the audit log, just as if you had made it on the matter's page. It can do only what you could do yourself — a lawyer can't start a deadline chain by accepting one, any more than on the matter page (*Forbidden*), and the suggestion stays waiting for someone who can.
+- **Edit and accept** lets you change the task's name and due date, or the day a chain counts from, before it is created. It can't move a suggestion to another matter.
+- **Dismiss** asks why: *Already added manually*, *Doesn't apply to this matter* or *Detected details are wrong*. The app is told it was dismissed (not by whom) so it can do better.
+- **Once someone decides a suggestion it is gone** for everyone; two people pressing **Accept** at once create it once. A suggestion the app said would lapse, or one from an app since removed, stops showing.
+- **The app only learns** that a suggestion was accepted or dismissed — never who decided. What you accept is created inside Lumilex; the app sees it only if what it was approved to read includes it.
+- **Switching an app's suggestions off.** On the app's page (Apps → the app), **Its agents** lists each thing that suggests, with **May suggest**, **Paused** and **Off**. A partner (or, in a firm with no active partner, any lawyer) and admins can switch them. **Paused** and **Off** stop new suggestions at once; those already waiting stay until someone decides them. Removing the app switches them all off and lets every waiting suggestion lapse.
 
 ## Meetings and hearings
 
@@ -409,10 +435,10 @@ And the general rule: this is decision support, not legal advice. Every case nam
 Search and the Library are covered in [The Basics](common.md#search-and-library). Lawyer-specific notes:
 
 - **Writing a handbook page.** In the **Library** (`/dashboard/library`), click **New page**, give it a title, a kind (Guide, Policy, Reference, Announcement), and a short summary for the card, write it in the rich-text editor, then **Save draft** or **Publish**. Open a page to **Edit**, **Pin** it to the top, or **Unpublish** it. Lawyers write and publish handbook pages; every save keeps the previous version on record.
-- ⚠️ **Deleting a handbook page** is for partners and admins only, and it cannot be undone from the app: the page disappears for everyone.
+- ⚠️ **Deleting a handbook page** is for partners and admins only, and it cannot be undone from the app: the page disappears for everyone (its last version stays in its history).
 - **Pages from our matters** (when your firm has AI search on) are draft/published; **partners** and admins edit, publish, and unpublish them, and a page the system drafted cannot be published without citations. Editing one marks it curated by the firm, so the next rebuild from matters leaves it alone. Partners and admins also see **Build from matters**, which distills new and updated draft pages from the matter archive into **Needs review**.
 - **Codes & Rules of Court** pages are read-only for everyone. Open one from the **Codes & Rules of Court** tab, from a search result, or from a deadline's legal basis; the page lands on the cited article or section. Click a provision for its link and, in a code, its history. **Partners** (and admins) see **Mark reviewed** on a code provision not yet checked against the official text; the review is recorded in their name and cannot be edited or withdrawn.
-- The **Jurisprudence** tab and every juris.ph-backed feature share one caveat: summaries are AI-generated. Verify against the full decision text before citing anything in a filing.
+- The **Jurisprudence** results in Search and every juris.ph-backed feature share one caveat: summaries are AI-generated. Verify against the full decision text before citing anything in a filing.
 - **Issuances** (`/dashboard/issuances`) is a feed of new government issuances (BIR and others), scraped and summarized automatically.
 
 ## Matters, subjects, and the registries
@@ -860,6 +886,15 @@ A self-serve report builder over matters, deliverables, DTR, and invoices: pick 
 
 Manage the deadline rule sets (Rules of Court, NLRC, CTA) that power matter deadline chains. When a deadline's **legal basis** names a Rules of Court provision ("Rule 41, Sec. 3"), each rule set lists it with a link to the section, and the editor shows the section's text under the input. If the section states a different number of days from the one the deadline uses, it is flagged — "rule says 15 or 30 days" — so you can check the rule set against the Rules.
 
+**Where the rule sets come from.** Each card says which kind it is:
+
+- **Comes with Lumilex** (with a lock) — the rule sets Lumilex carries, the same in every firm. Under its name each card says what it is **Taken from** (a link to the source where there is one) and who checked it — "Checked by *name* on *date*, against the signed copy" (or the official edition). A set nobody has checked yet says **Not yet checked against its source**: the sets Lumilex started with were carried over from its earlier built-in list and are being checked one by one, so read their periods against the rule before you rely on one. They are loaded for your firm by whoever runs your Lumilex, and updated the same way when a correction is published, so nobody edits them here. If your firm has none at all, they haven't been loaded yet: ask whoever runs your Lumilex.
+- **Your firm's own** — the sets your firm adds (**Add Rule Set**), which only your firm sees. Partners edit and delete them.
+
+To change one that comes with Lumilex — a longer internal buffer, a deadline your firm always adds — use **Make a firm copy** on its card. The copy is your firm's own, is named after the original with **(firm copy)** at the end, and opens in the editor; the original stays as it is, and later corrections to it do not reach your copy. A rule set your firm already copied can't be copied again. Deadline chains already on matters keep the dates they were given.
+
+**Proposing a correction.** If a period or legal basis in a set that comes with Lumilex is wrong, or a rule of procedure is missing, tell the maintainers through [the public repository's issue forms](https://github.com/dfrdn/lumilex/issues/new/choose) — **Rule set correction**, **New rule set**, **Provision correction** for the text of a code or the Rules of Court, or **New code**. [Contributing content](../contributing-content.md) explains the whole flow. They ask plain questions (what starts the clock; each deadline, its days, calendar or working days, and the rule that says so; where the signed copy or official edition is; who checked it, and when). A source taken from a website's HTML alone isn't enough. A maintainer checks the proposal before anything changes.
+
 ### Client portal management (partner)
 
 From a client's page: **Portal users** — invite a client contact (they receive a magic-link email), resend an invitation (⚠️ the old link stops working), or **revoke access** (⚠️ permanent — the account is deleted). **Portal previews** (the button on All Clients) opens any client's portal read-only so you can see exactly what they see before, say, a difficult call. Details in [The Basics](common.md#the-client-portal).
@@ -867,6 +902,68 @@ From a client's page: **Portal users** — invite a client contact (they receive
 ### Liaison Schedule (`/dashboard/liaison-schedule`)
 
 A read-only "who is going where" view of the liaison team's errands — useful before promising a client a filing date. Available to partners, admin and finance (under **More**), and to the chief liaison officer in the liaison area's own **Liaison Schedule**. Associates don't have it.
+
+## Apps: installing, approving and removing
+
+**Partners**, and **every lawyer in a firm with no active partner** (a solo practice), decide which apps the firm runs. The **Apps** page (`/dashboard/apps`, under **More**) lists them; see [The Basics](common.md) for what each card says.
+
+- **Install.** On a card that says **Not installed**, **Install** opens the consent screen: the app (and any app that shares its switch, such as Document analysis with Affidavit Review), what records it sees, **every place it sends your firm's data** — who receives it, what, and where, with *Outside the Philippines* highlighted — and that it acts as nobody: each person still sees only what they already could. Tick *I approve this for <your firm>. My name is recorded.* and **Install**. Your name, your role and exactly what you were shown are kept, and the change is in the audit log.
+- **If the app changed while you read**, you are told so and the screen reloads: approve what is there now.
+- **Approve a request.** When an admin asks for an app you get a notification. **Requests** at the top of the Apps page (`/dashboard/apps/requests`) lists what is waiting, with their note. **Review request** opens the same consent screen; **Approve and install** installs it. **Decline** sends it back, and they are told. Two partners can't both approve one request: the second is told it has already been decided.
+- **Approve again.** An app marked **Needs approval** has started sending something new, or sending it somewhere new, since it was approved. It is **off** until a partner approves it again. **Review and approve** shows only what changed and who approved it last, and when.
+- **Remove.** **Remove** on the card, then confirm. It stops at once for everyone; your records stay, and reinstalling brings it back. In a partnered firm, associates can't install or remove apps; admins can remove them and ask for them.
+- **The solo rule.** With no active partner, any active lawyer may install, approve and remove apps, and every lawyer and admin is told each time one is installed. If your firm has partners, this does not apply to associates.
+- **super_user can't stand in.** A developer account passes every role check but not this one: an approval carries a person's name.
+- **Blocked** means whoever runs your Lumilex has blocked the app for every firm on it. It can't be installed; it can still be removed.
+
+**Practice areas.** Liaison, Cases, Corporate Secretary, Trademarks, Prospects & proposals and the Library are apps too. Most are filed under **Practice areas**; Prospects & proposals is under **Clients** and the Library under **Library & the law**. Every firm has all six installed, and none of them sends anything outside the firm by being installed. A firm that doesn't do trademark work, say, can remove Trademarks:
+
+- **What removing one does.** Its pages and menu entries disappear for everyone, and a link to one of its pages says *not found*. The rest of Lumilex stops showing it too: the dashboard's **Deadlines** card leaves out its cases, companies or marks, a matter page drops its **Cases** section, Search stops answering from the Library and the law, and the client portal stops showing companies or marks. A client's page stops listing its companies or marks, the firm calendar and its PDF stop showing errands, and **Firm settings** drops **Trademark report wording**. Without the Library, the Drafting Studio and Affidavit Review no longer draw on Library pages, and a deadline's legal basis is shown as plain text instead of a link to the rule. The nightly jobs skip it.
+- **What it doesn't do.** Nothing is deleted. Every case, company, mark, prospect, Library page and errand stays exactly as it was, and installing the area again (a partner — or, in a firm with no active partner, a lawyer — from the same card) brings all of it back.
+- **Liaison can't be removed while anyone works in it.** While an active liaison officer or chief liaison officer exists, **Remove** is refused: change their roles first. The other way round holds too: while Liaison isn't installed, nobody can be given a liaison role or be reactivated holding one.
+- **Emailing client reports is a separate approval.** Sending a [client report](#client-reports-on-a-mark) by email sends the report to Resend, the email service, outside the Philippines. On the **Corporate Secretary** and **Trademarks** app pages (Apps → the app → **Details →**) this has its own button, **Allow sending to Resend, the email service**; until a partner (or, in a firm with no active partner, a lawyer) allows it, **Send report** is refused with *A partner has to approve sending this outside the firm first*. Recording a report sent elsewhere doesn't need it. Firms that were already sending reports before this switch existed keep sending them.
+
+## Connecting your own systems
+
+Some firms run software of their own — a docketing script, a billing export, an office dashboard — that needs to read or update the firm's records. That software connects as an **internal app**, through the **Developer API**, and only with keys a partner approved.
+
+- **First, the Developer API.** It is an app like any other (Apps → **Developer API**, under **Integrations**): whoever runs your Lumilex makes it available, and a partner installs it. It sends nothing anywhere by itself.
+- **Create an internal app.** On the Developer API's page, **New internal app** (`/dashboard/apps/internal/new`). Give it a name, tick **what it may read and change** (each scope is in plain words: *Tasks*, *File details only*, *The documents themselves. Each download is recorded*, …), choose its **access level** and write **where the data goes** in your own words ("our case-management server at the office"). The right-hand side is exactly what you are approving. Tick *I approve this for <your firm>. My name is recorded.* and **Install**. An admin's app becomes a request you approve the usual way.
+- **Access level.** The app acts as an account of its own, never as you: **Lawyer** (what every lawyer sees firm-wide, but no matter: an app is never on a matter's team, so choose Finance or Admin for one that reads matters), **Finance** (invoices, payments, time records and every matter) or **Admin** (every matter and the firm's records, but never partner-only data). It is never a partner. Within that level it reaches only the scopes you ticked. It is not a person: it signs nothing, approves nothing and is not on any roster.
+- **Keys.** On the app's page, **Keys** → **New key**: a name and how long it lasts (30 days to a year; 90 by default). The key is **shown once** — copy it into your system then; Lumilex keeps only its first characters, so a lost key is replaced, not recovered. **Rotate** makes a new key and either stops the old one at once or keeps it working for 24 hours while your systems switch. **Revoke** stops a key immediately. Partners and admins (and, in a firm with no active partner, lawyers) make, see and revoke keys.
+- **Changing what it may do.** **Change what it may do** on the app's page. Taking a scope away applies to every key at once and needs no approval. Adding one is a new approval, like installing.
+- **What it did.** Everything an app changes, and every document it downloads, is in the audit log under the app's name with *(app)* after it. **Use over the last week** charts its calls and the ones refused.
+- **Removing it** (Apps → the app → **Remove**) revokes every key and stops it at once.
+
+### Apps from outside your firm
+
+Some software made by others — a chat notifier, a docketing service — can connect to your firm's Lumilex. It is a **connected app**, and it gets in only after a partner reads what it asks for and installs it.
+
+- **First, Connected apps.** It is an app like any other (Apps → **Connected apps**, under **Integrations**): whoever runs your Lumilex makes it available, and a partner installs it. It sends nothing anywhere by itself.
+- **Finding one: the catalog.** **Apps → Catalog** lists the apps from outside and the content packs in the catalogs whoever runs your Lumilex trusts — less what your firm already has. Each shows its publisher and the domain it proved (or *domain not proved*), and either **Verified** or **Not reviewed**. **Details** shows who reviewed it, when and until when, the versions listed and any that are revoked. **Install** sends you to the app's own site, which sends you back here to approve it as below; an admin's button is **Ask a partner to approve**. With no catalog trusted the page says so, and installing an app from its own site still works if your Lumilex allows it.
+- **What Verified means, and what it doesn't.** A reviewer named on the page checked *this exact version* of the app against a published checklist — that it asks for no more than it needs, says truly where your data goes, and runs on its publisher's own servers — and the publisher proved it owns its domain. Lumilex installs only that exact version: if the app's description no longer matches what was reviewed, it can't be installed from the catalog. Verified is not a promise about the publisher, and it doesn't decide for you: you still read and approve what it may see. A review expires after a year; then the app shows **Not reviewed** again.
+- **Installing one starts from the app.** Its maker's website or setup screen sends you to your Lumilex to approve it. That page shows, top to bottom: the app's name, **the address it comes from** in bold, and **Verified** (with who reviewed it) or **Not reviewed** — nobody your Lumilex trusts has checked this version; **what it asks for, and why**, each in its maker's words; **what it sends outside your firm**, one card per recipient; **who it acts as** (an account of its own at Lawyer, Finance or Admin access, never a partner — or each person who connects it for themselves); and the addresses it may send sign-ins and events to. Check that the address is one you expect. Tick *I approve this for <your firm>. My name is recorded.* and **Install**: you are sent back to the app, now connected. **Cancel** sends you back with nothing shared.
+- **When the page says it can't be connected**, nothing was shared and you were not sent anywhere: the app's request didn't match what its manifest says (a different return address, missing protection, or more than it declares), its manifest couldn't be read, your firm doesn't have Connected apps, it isn't the version its catalog lists, a catalog has revoked that version, or your Lumilex installs apps only from its catalogs and none lists this one. Tell the app's maker what the page says.
+- **An admin's install is a request**, which you approve on **Requests** as usual — unless, since the admin asked, a catalog revoked that version, or your Lumilex stopped installing apps no catalog lists: then approving says so and installs nothing. The app is not connected by the approval itself: open the app again and connect it — this time Lumilex asks only that you connect it (**Connect**), because the firm has approved it.
+- **When it asks for more.** Lumilex reads each connected app's description again every day. If it now asks for more (a new scope, a new recipient, a new address), it keeps exactly what you approved and its page shows **Asks for more**, and the partners are notified; **Approve again** on its page shows only what changed. If its maker takes the change back before anyone approves it, **Asks for more** goes away on its own. If it asks for less, its access shrinks at once on its own. Approving a change to **who it acts as** ends what it no longer offers at once: its own account, or everyone's own connections.
+- **Suggestions.** An app may also come with **agents** — parts of it that suggest tasks or deadline chains for a person to accept. The approval page names each one and what it suggests, and such an app may only read and suggest: it can't change anything itself. A new agent, or a new kind of suggestion, counts as asking for more. See [Suggestions from apps](#suggestions-from-apps).
+- **Panels and actions.** An app may also ask to show itself on the page of a kind of record — a matter, a client, a deliverable, a company, a mark or a case — as a **panel** (its own page in a box under the record, headed **From \<its address\>**) or an **action** (a button that opens it in a new tab). The approval page lists each one and the addresses they come from. Each acts **as the person looking**, can only read the one record on screen, and changes nothing; see [App panels and actions](common.md#app-panels-and-actions). A panel on a kind of record you didn't approve counts as asking for more.
+- **Connect for yourself.** Some apps act as each person who connects them rather than as an account of their own. Once the firm has installed one, any lawyer can connect it for themselves from the app; Lumilex shows what it will see, which is only what you can see. **Your own connection** on its page under Apps says whether you have, and **Disconnect from me** ends it at once. Liaison officers can't connect apps for themselves.
+- **Suspended.** If a catalog your Lumilex trusts revokes the version your firm runs — it was found to send more than it said, say — whoever runs your Lumilex may have it suspended in every firm overnight. Its page shows **Suspended** and why, its access stops at once, and the partners are notified. It can't be approved again, even if it had asked for more: nothing brings it back. **Remove** it, and once its maker publishes a fixed version, install that.
+- **Content packs** are deadline rule sets someone outside your firm maintains — the periods under a set of rules, checked against the official text by people they name. On a pack's page under **Apps → Catalog**, **Review what it adds** shows who made it, who checked it against what, the sets it adds, and any sets the same publisher gave your firm before that it would update; tick *I approve this for <your firm>…* and **Add to <your firm>**. Its sets become your firm's own, for deadline chains. A pack that would replace a set your firm made, or one from another publisher, adds nothing and says which. A pack a trusted catalog has withdrawn can't be added. Only a partner (or, in a firm with no active partner, a lawyer) adds one.
+- **Removing it** (its page → **Remove**) stops it for everyone at once: every token it holds, its own account, and everyone's own connections. What it already sent stays with it, under its maker's terms.
+
+### Webhooks for your own systems
+
+Instead of asking Lumilex over and over whether anything changed, your firm's software can be **told** — a *webhook* is a message Lumilex sends to your system's address when something happens.
+
+- **What it may be told about is part of the approval.** When you create the app (or **Change what it may do**), list the **addresses it may send to** (a host such as `hooks.yourfirm.example`; its subdomains are included) and **the events it may receive** (*A task was created*, *A deliverable was filed, sent out or acknowledged*, …). Each event needs the matching read scope. Adding a host or an event later is a new approval, like adding a scope.
+- **Add an endpoint.** On the app's page, **Webhooks** → **New endpoint**: the address (https only, on an approved host), what it is for, and which of the approved events to send. The **signing secret** is shown **once** — your system uses it to check that each message came from Lumilex. **New secret** replaces it, keeping the old one working for a day while your system switches, or stopping it now if it may have leaked.
+- **Send test** sends a test message at once, once, and tells you what your system answered. A failed test is not tried again and never counts toward switching the endpoint off.
+- **Deliveries** is the log: when each message went, how your system answered, and how many tries it took. It lists only messages about records you can open yourself. A failed message is tried again after 1 minute, 5 minutes, 30 minutes, 2, 6, 12 and 24 hours, then once more a day later; after that it shows **Gave up**. **Send again** queues any message again from the start, once your system is fixed (it carries the same id, so your system can tell it already has it).
+- **Not sent** means Lumilex chose not to tell the app: it could not read that record (a Lawyer-level app is on no matter's team, so it is never told about a matter's tasks), or it is no longer approved for that event. **Blocked** means the address is no longer one approved for the app, or it led to a private network, which Lumilex never sends to; the line beside it says which.
+- **Switched off by itself.** An endpoint that keeps failing — for three days from its first failure, or fifty sending rounds in a row (a burst of messages sent while your system is down counts once) — is switched off, and the partners and whoever installed the app are notified. Its waiting messages are kept: fix the receiving system, then **Switch on**, and they go out. Nothing is sent while the firm's Developer API is off, and endpoints can't be added, switched on or tested then.
+- **What a message carries**: which event, the record's id and matter, and which status changed (from and to). Never names, notes or amounts, and never who made the change — your system reads the record through the API, under the app's own access, if it needs more. Partners, admins and (in a firm with no active partner) lawyers manage webhooks.
 
 ---
 
@@ -886,6 +983,16 @@ A read-only "who is going where" view of the liaison team's errands — useful b
 | ⚠️ Delete a company | company header (partners) | gone, with its records on the company; you type its name to confirm — its matters and client stay |
 | ⚠️ Remove a proceeding | case page | only while nothing has been filed on it; its hearings stay on their matter |
 | ⚠️ Revoke portal access | client users | deletes the client's account |
+| ⚠️ Install or approve an app | Apps page | the app starts sending what its consent screen lists at once; what it has sent stays with the recipient even after you remove it |
+| ⚠️ Remove an app | Apps page | stops it for the whole firm at once; a partner has to approve it again to bring it back |
+| ⚠️ Revoke an API key | an internal app's page | stops it at once; anything still using it is refused until it gets a new key |
+| ⚠️ Close the new-key dialog | an internal app's page | the key is never shown again; a lost key is replaced, not recovered |
+| ⚠️ Close the new-secret dialog | an internal app's **Webhooks** | the signing secret is never shown again; a lost one is replaced with **New secret** |
+| ⚠️ Remove a webhook endpoint | an internal app's **Webhooks** | nothing more is sent to it, and its delivery log goes with it |
+| ⚠️ Install a connected app | the authorize page an outside app sends you to | it can read what you approved and send it where its page says, at once; what it sent stays with its maker even after you remove it |
+| ⚠️ Add a content pack | Apps → Catalog → the pack | its rule sets become your firm's at once and stay when deadline chains use them; there is no remove |
+| ⚠️ Disconnect an app from yourself | the app's page → **Your own connection** | it stops acting as you at once; to use it again you connect it again from the app |
+| ⚠️ Accept a suggestion | Suggestions | the task or deadline chain is created at once, as you; to undo it, delete or change it as you would one you made yourself |
 | ⚠️ Resend a portal invitation | client users | the previous link stops working |
 
 ## When something looks wrong
@@ -900,6 +1007,9 @@ A read-only "who is going where" view of the liaison team's errands — useful b
 - **A company or mark in a list doesn't reflect what you just recorded** — the lists read a stored status that catches up within about five minutes ("Updating N companies…"). The company's or mark's own page is always current.
 - **A client can't see a company or mark in their portal** — check its **Client portal** switch is on, and that one of *that client's* matters is under **Covered by**. Both are needed.
 - **The Client portal switch is greyed out** — you aren't on the team of a matter covering it or of any of that client's matters. Ask a lawyer on the team, the client's relationship partner, a partner or an admin.
+- **A client report won't send: "A partner has to approve sending this outside the firm first"** — the firm hasn't approved emailing client reports yet. A partner allows it on the app's page (Apps → Corporate Secretary or Trademarks → **Details →** → **Allow sending to Resend, the email service**). See [Apps](#apps-installing-approving-and-removing).
+- **Accepting a suggestion says "Someone else is deciding this suggestion, or already has"** — a colleague got there first; it is gone from your list once you reload. **"This suggestion has expired"** — the app said it would lapse, or the app was removed.
+- **A whole area (Cases, Corporations, Trademarks, Prospects, the Library) is gone from the sidebar, or its page says not found** — your firm has removed that practice area. Its records are kept; a partner can install it again from Apps.
 - **A client report won't send: "This firm has no … mailbox configured"** — trademark reports go from the firm's trademark mailbox and company reports from its compliance mailbox; until the firm's email settings name one, the send is refused. Ask whoever manages your firm's configuration.
 - **"Undo the … first"** — a later step rests on the one you are undoing. Undo that one first, then this.
 - **A trademark deadline jumped back after you recorded IPOPHL's order** — you recorded **Extension denied**, which restores the original period. Undo it beside the step if that was a mistake.
@@ -908,4 +1018,4 @@ A read-only "who is going where" view of the liaison team's errands — useful b
 
 ---
 
-_Last verified against commit `71f68cd3` on 2026-08-18._
+_Last verified against commit `3e5117a9` on 2026-12-03._

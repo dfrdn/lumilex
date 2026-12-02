@@ -3,7 +3,7 @@ import './probe-websocket';
 import * as fs from 'fs';
 import * as path from 'path';
 import { getSupabase } from '../lib/supabase';
-import { FEATURE_KEYS } from '../lib/firm/feature-shape';
+import { FEATURE_KEYS, PRACTICE_AREA_KEYS } from '../lib/firm/feature-shape';
 import {
   parseProvisionConfig,
   derivedDocumentRoot,
@@ -90,11 +90,13 @@ function printSummary(
   console.log('     The four schedules ship with structure and no figures, so nothing quotes');
   console.log('     a price this firm has not set. Fill in the cover letterhead too.');
   console.log('');
-  console.log(`  4. Enable the features the firm bought.  Entitled: ${entitled}.`);
-  console.log(`     All ${FEATURE_KEYS.length} firm_integrations rows are registered and disabled.`);
-  console.log('     /platform → the firm → Features shows the resolved state and why each');
-  console.log('     one is off. A bring-your-own integration (SharePoint, docx→pdf)');
-  console.log('     also needs its own credentials sealed into the row.');
+  console.log(`  4. Install the features the firm bought.  Entitled: ${entitled}.`);
+  console.log(`     All ${FEATURE_KEYS.length} firm_integrations rows are registered. Of the ${PRACTICE_AREA_KEYS.length} practice`);
+  console.log('     areas, the "practice areas" step above says which are installed. Everything');
+  console.log('     else is off until a partner installs it from Apps. /platform → the firm →');
+  console.log('     Features shows why each one is off. A');
+  console.log('     bring-your-own integration (SharePoint, docx→pdf) also needs its own');
+  console.log('     credentials sealed into the row.');
   console.log('');
   console.log('  5. Upload the branding assets.  Logo, reversed-out logo, monogram.');
   console.log('     The palette, document name and font set are set; the marks are not, and');
@@ -117,7 +119,7 @@ function printPlan(config: ProvisionConfig): void {
   console.log(`  firms                  ${config.slug} · ${config.name} · ${config.shortName}`);
   console.log(`  firm_domains           ${config.primaryDomain} (primary)`);
   console.log(`  firm_invoice_settings  prefix ${config.invoicePrefix}, bank/TIN placeholder`);
-  console.log(`  firm_integrations      ${FEATURE_KEYS.length} rows, all disabled`);
+  console.log(`  firm_integrations      ${FEATURE_KEYS.length} rows; the ${PRACTICE_AREA_KEYS.length} practice areas installed, the rest off`);
   console.log(`  enum_options           ${SEED_PACK.enumOptions.length} rows`);
   console.log(`  billing_rates          ${SEED_PACK.billingRates.length} rows at 0.00`);
   console.log(`  fee_schedules          ${SEED_PACK.feeSchedules.length} rows, unpriced`);

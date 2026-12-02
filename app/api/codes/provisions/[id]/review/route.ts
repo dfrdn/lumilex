@@ -5,6 +5,7 @@ import { getSupabaseServerAuthClient } from '@/lib/supabase-server';
 import { validateBody } from '@/lib/validation';
 import { logAudit, getClientIP } from '@/lib/audit';
 import { isReviewer } from '@/lib/library/model';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 const schema = z.object({
   note: z.string().trim().max(1000).optional(),
@@ -18,6 +19,8 @@ const schema = z.object({
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'library');
+  if (notInstalled) return notInstalled;
   if (!isReviewer(session.user.role)) return NextResponse.json({ error: 'Only partners and admins review provisions' }, { status: 403 });
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ error: 'Invalid id' }, { status: 400 });

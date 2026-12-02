@@ -29,6 +29,10 @@ import {
   brandingSchema,
   emailSchema,
   documentsSchema,
+  apiLimitsSchema,
+  agentLimitsSchema,
+  type AgentLimits,
+  type ApiLimits,
   type FirmBranding,
   type FirmSettings,
 } from '@/lib/firm/config';
@@ -57,6 +61,7 @@ export interface OperatorFirmRow {
   /** Human labels of the required invoice fields still blank or placeholder. */
   invoiceSettingsMissing: string[];
   activeTeamCount: number;
+  activePartnerCount: number;
   createdAt: string;
   /** `settings.demo.enabled` — the public demo, which anyone can sign in to. */
   isDemo: boolean;
@@ -108,10 +113,11 @@ export async function listFirmsForOperator(): Promise<OperatorFirmRow[]> {
     firms.map(async (firm) => {
       const own = domains.filter((d) => d.firm_id === firm.id);
 
-      const [flags, invoiceSettings, teamCount] = await Promise.all([
+      const [flags, invoiceSettings, teamCount, partnerCount] = await Promise.all([
         resolveFeatureFlags(firm.id),
         findFirmInvoiceSettings(firm.id),
         activeTeamCount(firm.id),
+        activeTeamCount(firm.id, 'partner'),
       ]);
 
       const base = {
@@ -127,6 +133,7 @@ export async function listFirmsForOperator(): Promise<OperatorFirmRow[]> {
         invoiceSettingsPresent: invoiceSettings !== null,
         invoiceSettingsMissing: invoiceSettings ? missingInvoiceSettings(invoiceSettings) : [],
         activeTeamCount: teamCount,
+        activePartnerCount: partnerCount,
         createdAt: firm.created_at,
       };
 
@@ -139,11 +146,13 @@ export async function listFirmsForOperator(): Promise<OperatorFirmRow[]> {
   );
 }
 
-async function activeTeamCount(firmId: string): Promise<number> {
-  const { count, error } = await getServiceDbForFirm(firmId)
+async function activeTeamCount(firmId: string, role?: string): Promise<number> {
+  let query = getServiceDbForFirm(firmId)
     .from('team')
     .select('person_id', { count: 'exact', head: true })
     .eq('active', true);
+  if (role) query = query.eq('role', role);
+  const { count, error } = await query;
 
   if (error) throw new Error(`team count failed for ${firmId}: ${error.message}`);
   return count ?? 0;
@@ -173,6 +182,10 @@ export interface OperatorFirmIdentity {
   email: FirmSettings['email'];
   documents: FirmSettings['documents'];
   features: FirmSettings['features'];
+  /** The firm's own API ceilings, or null when it runs on DEFAULT_API_LIMITS. */
+  apiLimits: ApiLimits | null;
+  /** The firm's own suggestions ceiling, or null when it runs on DEFAULT_PROPOSALS_PER_DAY. */
+  agentLimits: AgentLimits | null;
 }
 
 /**
@@ -213,6 +226,8 @@ export async function findFirmForOperator(firmId: string): Promise<OperatorFirmI
     email: emailSchema.parse(settings.email ?? {}),
     documents: documentsSchema.parse(settings.documents ?? {}),
     features: z.record(z.string(), z.boolean()).parse(settings.features ?? {}),
+    apiLimits: settings.apiLimits ? apiLimitsSchema.parse(settings.apiLimits) : null,
+    agentLimits: settings.agents ? agentLimitsSchema.parse(settings.agents) : null,
   };
 }
 
@@ -222,15 +237,20 @@ export async function findFirmForOperator(firmId: string): Promise<OperatorFirmI
  * This is `scripts/provision-firm.ts`'s engine, unchanged and uncopied: the
  * same CHECK-pattern validation, the same domain-hijack refusal, the same
  * fill-what-is-absent idempotency, the same deliberately-incomplete invoice
- * row, the same disabled integrations, the same seed pack, the same first
+ * row, the same integrations (the practice areas installed, the rest off), the same seed pack, the same first
  * admin with orphan cleanup. If this called anything else, the two front doors
  * would disagree about what a valid firm is.
  */
 export async function provisionFirmForOperator(
   config: ProvisionConfig,
+  operator: { authUserId: string; email: string; name: string | null },
   adminPassword?: string,
 ): Promise<ProvisionResult> {
-  return provisionFirm(config, { db: getSupabase(), adminPassword });
+  return provisionFirm(config, {
+    db: getSupabase(),
+    adminPassword,
+    actor: { id: operator.authUserId, name: operator.name ?? operator.email },
+  });
 }
 
 async function updateFirmRow(firmId: string, patch: Record<string, unknown>): Promise<void> {
@@ -268,7 +288,7 @@ export async function updateFirmBranding(
  */
 async function updateSettingsSection(
   firmId: string,
-  section: 'email' | 'documents' | 'features',
+  section: 'email' | 'documents' | 'features' | 'apiLimits' | 'agents',
   value: unknown,
 ): Promise<void> {
   const db = getSupabase();
@@ -299,6 +319,27 @@ export async function updateFirmDocumentRoots(
 ): Promise<FirmSettings['documents']> {
   const parsed = documentsSchema.parse(input);
   await updateSettingsSection(firmId, 'documents', parsed);
+  return parsed;
+}
+
+/**
+ * The firm's ceilings on its own API (`settings.apiLimits`). Null returns it
+ * to DEFAULT_API_LIMITS.
+ */
+export async function updateFirmApiLimits(firmId: string, input: unknown): Promise<ApiLimits | null> {
+  const parsed = input === null ? null : apiLimitsSchema.parse(input);
+  await updateSettingsSection(firmId, 'apiLimits', parsed);
+  return parsed;
+}
+
+/**
+ * How many suggestions each installed app's agents may file a Manila day
+ * (`settings.agents`). The `agent_proposals_daily_cap` trigger reads it from
+ * this row on every filing; null returns the firm to DEFAULT_PROPOSALS_PER_DAY.
+ */
+export async function updateFirmAgentLimits(firmId: string, input: unknown): Promise<AgentLimits | null> {
+  const parsed = input === null ? null : agentLimitsSchema.parse(input);
+  await updateSettingsSection(firmId, 'agents', parsed);
   return parsed;
 }
 
@@ -451,4 +492,214 @@ export async function setPrimaryFirmDomain(firmId: string, domain: string): Prom
     .eq('firm_id', firmId)
     .eq('domain', host);
   if (error) throw new ProvisionError(`firm_domains update failed: ${error.message}`);
+}
+
+// ── The instance's block list ────────────────────────────────────────
+//
+// `platform_app_policy` is global: a block is a fact about this instance, so
+// it is written here with the other global-table writes. Read for the guard by
+// lib/apps/instance-policy.ts.
+
+export interface AppBlockRow {
+  appId: string;
+  blocked: boolean;
+  reason: string;
+  changedAt: string;
+  /** The versions a trusted catalog revokes ('*' for all), and why. Written only by the catalog refresh. */
+  revokedVersions: string[];
+  revokedReason: string;
+}
+
+export async function listAppPolicy(): Promise<AppBlockRow[]> {
+  const { data, error } = await getSupabase()
+    .from('platform_app_policy')
+    .select('app_id, blocked, reason, changed_at, revoked_versions, revoked_reason')
+    .order('app_id');
+  if (error) throw new Error(`platform_app_policy read failed: ${error.message}`);
+  type Row = { app_id: string; blocked: boolean; reason: string; changed_at: string; revoked_versions: string[]; revoked_reason: string };
+  return ((data ?? []) as Row[]).map((r) => ({
+    appId: r.app_id,
+    blocked: r.blocked,
+    reason: r.reason,
+    changedAt: r.changed_at,
+    revokedVersions: r.revoked_versions ?? [],
+    revokedReason: r.revoked_reason ?? '',
+  }));
+}
+
+/** Block or unblock an app on this instance. Uninstalling stays open either way. */
+export async function setAppBlocked(
+  appId: string,
+  blocked: boolean,
+  reason: string,
+  operatorAuthUserId: string,
+): Promise<void> {
+  const { error } = await getSupabase()
+    .from('platform_app_policy')
+    .upsert(
+      { app_id: appId, blocked, reason, changed_by: operatorAuthUserId, changed_at: new Date().toISOString() },
+      { onConflict: 'app_id' },
+    );
+  if (error) throw new Error(`platform_app_policy write failed: ${error.message}`);
+}
+
+// ── Trusted catalogs and the instance's own settings ─────────────────
+//
+// `platform_catalogs`, `platform_catalog_cache` and `platform_settings` are
+// global (20261208_app_catalogs.sql), like the block list. The operator adds,
+// switches and removes catalogs and sets the two switches; the catalog cron
+// (lib/apps/catalog-refresh.ts) stores what it verified and the versions the
+// catalogs revoke. Read by lib/apps/catalog-store.ts and instance-policy.ts.
+
+export interface NewCatalog {
+  name: string;
+  url: string;
+  publicKeys: { kid: string; ed25519_spki_b64: string }[];
+}
+
+export async function addCatalog(input: NewCatalog, operatorAuthUserId: string): Promise<{ id: string }> {
+  const { data, error } = await getSupabase()
+    .from('platform_catalogs')
+    .insert({ name: input.name, url: input.url, public_keys: input.publicKeys, added_by: operatorAuthUserId })
+    .select('id')
+    .single();
+  if (error) {
+    if (error.code === '23505') throw new CatalogConflict('That catalog is already trusted.');
+    throw new Error(`platform_catalogs insert failed: ${error.message}`);
+  }
+  return { id: data.id as string };
+}
+
+export class CatalogConflict extends Error {}
+
+/** Removing a catalog takes its cache with it; installs it listed keep running, with their provenance cleared. */
+export async function removeCatalog(catalogId: string): Promise<boolean> {
+  const { data, error } = await getSupabase().from('platform_catalogs').delete().eq('id', catalogId).select('id');
+  if (error) throw new Error(`platform_catalogs delete failed: ${error.message}`);
+  return (data ?? []).length === 1;
+}
+
+/**
+ * Replace a catalog's pinned keys: how an operator follows a rotation (pin the
+ * new kid before its maintainers sign with it, drop the old one after). The
+ * sequence, the cached copy and every install's provenance stay as they are,
+ * so rollback protection holds across the rotation. Answers the kids before.
+ */
+export async function setCatalogKeys(
+  catalogId: string,
+  keys: { kid: string; ed25519_spki_b64: string }[],
+): Promise<{ kids: string[] } | null> {
+  const db = getSupabase();
+  const { data: before, error: readError } = await db.from('platform_catalogs').select('public_keys').eq('id', catalogId).maybeSingle();
+  if (readError) throw new Error(`platform_catalogs read failed: ${readError.message}`);
+  if (!before) return null;
+  const { data, error } = await db.from('platform_catalogs').update({ public_keys: keys }).eq('id', catalogId).select('id');
+  if (error) throw new Error(`platform_catalogs update failed: ${error.message}`);
+  if ((data ?? []).length !== 1) return null;
+  return { kids: ((before.public_keys as { kid: string }[] | null) ?? []).map((k) => k.kid) };
+}
+
+export async function setCatalogEnabled(catalogId: string, enabled: boolean): Promise<boolean> {
+  const { data, error } = await getSupabase().from('platform_catalogs').update({ enabled }).eq('id', catalogId).select('id');
+  if (error) throw new Error(`platform_catalogs update failed: ${error.message}`);
+  return (data ?? []).length === 1;
+}
+
+export async function setPlatformSettings(
+  patch: { manifestUrlInstalls?: boolean; autoSuspendRevoked?: boolean },
+  operatorAuthUserId: string,
+): Promise<void> {
+  const { error } = await getSupabase()
+    .from('platform_settings')
+    .upsert({
+      id: true,
+      ...(patch.manifestUrlInstalls !== undefined ? { manifest_url_installs: patch.manifestUrlInstalls } : {}),
+      ...(patch.autoSuspendRevoked !== undefined ? { auto_suspend_revoked: patch.autoSuspendRevoked } : {}),
+      changed_by: operatorAuthUserId,
+      changed_at: new Date().toISOString(),
+    }, { onConflict: 'id' });
+  if (error) throw new Error(`platform_settings write failed: ${error.message}`);
+}
+
+/**
+ * Store a catalog the refresh verified. The sequence only moves forward: the
+ * write is conditional on the sequence the refresh read, so two refreshes at
+ * once store one catalog, never an older one over a newer. The sequence and
+ * the cache are written in one transaction (`store_verified_catalog`), so a
+ * failed cache write never leaves the catalog refused as a rollback.
+ */
+export async function storeVerifiedCatalog(
+  catalogId: string,
+  readSequence: number,
+  verified: { body: unknown; sha256: string; sequence: number; expiresAt: string; kid: string },
+): Promise<boolean> {
+  const { data, error } = await getSupabase().rpc('store_verified_catalog', {
+    p_catalog_id: catalogId,
+    p_read_sequence: readSequence,
+    p_body: verified.body,
+    p_sha256: verified.sha256,
+    p_sequence: verified.sequence,
+    p_expires_at: verified.expiresAt,
+    p_kid: verified.kid,
+  });
+  if (error) throw new Error(`store_verified_catalog failed: ${error.message}`);
+  return data === true;
+}
+
+/** Note a refresh: a good one clears the last error, a refused one says why. The cache is never touched. */
+export async function noteCatalogCheck(catalogId: string, problem: string | null): Promise<void> {
+  const { error } = await getSupabase()
+    .from('platform_catalogs')
+    .update({ last_checked_at: new Date().toISOString(), last_error: problem ? problem.slice(0, 300) : null })
+    .eq('id', catalogId);
+  if (error) throw new Error(`platform_catalogs update failed: ${error.message}`);
+}
+
+/**
+ * Make `platform_app_policy`'s revocations exactly these: the apps named get
+ * their versions, reason and catalog; every other row's revocation is cleared.
+ * The block columns are never written here.
+ */
+export async function setRevokedVersions(
+  revocations: ReadonlyMap<string, { versions: string[]; reason: string; catalogId: string }>,
+): Promise<void> {
+  const db = getSupabase();
+  const { data, error } = await db.from('platform_app_policy').select('app_id, revoked_versions').neq('revoked_versions', '{}');
+  if (error) throw new Error(`platform_app_policy read failed: ${error.message}`);
+  for (const r of (data ?? []) as { app_id: string }[]) {
+    if (revocations.has(r.app_id)) continue;
+    const { error: clearError } = await db.from('platform_app_policy')
+      .update({ revoked_versions: [], revoked_reason: '', revoked_catalog_id: null }).eq('app_id', r.app_id);
+    if (clearError) throw new Error(`platform_app_policy update failed: ${clearError.message}`);
+  }
+  for (const [appId, r] of revocations) {
+    const { error: upsertError } = await db.from('platform_app_policy').upsert(
+      { app_id: appId, revoked_versions: r.versions, revoked_reason: r.reason.slice(0, 300), revoked_catalog_id: r.catalogId },
+      { onConflict: 'app_id' },
+    );
+    if (upsertError) throw new Error(`platform_app_policy write failed: ${upsertError.message}`);
+  }
+}
+
+// ── The agents connected apps bring ──────────────────────────────────
+//
+// `agents` is global, and an app's agent needs a row there for its runs'
+// ledger (agent_runs.agent_id is NOT NULL with an FK to it). The row holds
+// only what the app's published manifest says — its name and description,
+// manifest-derived and firm-free — under `app:<appId>:<key>`, and the platform
+// ceiling `propose`. Which firm installed it, and what that firm decided, live
+// in the tenant table `installation_agents` (lib/agents/app-agents.ts).
+//
+// Written on install, approval, re-consent and a manifest refresh. A later
+// manifest renames the row; it never resets the ceiling, so an agent an
+// operator switched off stays off whoever installs it next.
+
+export async function upsertAppAgent(agentId: string, spec: { name: string; description: string }): Promise<void> {
+  const db = getSupabase();
+  const { error: insertError } = await db
+    .from('agents')
+    .upsert({ id: agentId, name: spec.name, description: spec.description, autonomy: 'propose' }, { onConflict: 'id', ignoreDuplicates: true });
+  if (insertError) throw new Error(`agents insert failed: ${insertError.message}`);
+  const { error } = await db.from('agents').update({ name: spec.name, description: spec.description }).eq('id', agentId);
+  if (error) throw new Error(`agents update failed: ${error.message}`);
 }

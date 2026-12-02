@@ -24,7 +24,7 @@ export default async function PortalPreviewLayout({
   const { clientId } = await params;
   const clientName = await getPortalClientName(session.firmId, clientId);
   if (clientName === null) notFound();
-  const subjects = await portalSubjects(getServiceDbForFirm(session.firmId), clientId);
+  const subjects = await portalSubjects(getServiceDbForFirm(session.firmId), session.firmId, clientId);
 
   return (
     <PortalPreviewChrome clientId={clientId} clientName={clientName} subjects={subjects}>

@@ -1,5 +1,6 @@
 import { cache } from 'react';
 import { z } from 'zod';
+import { agentLimitsSchema, apiLimitsSchema, DEFAULT_API_LIMITS, proposalsPerDay, type ApiLimits } from './limits';
 import { getSupabase } from '@/lib/supabase';
 import { appBaseUrl } from '@/lib/app-url';
 import { DEMO_PERSONA_KEYS } from '@/lib/demo/personas';
@@ -113,6 +114,9 @@ export const aiLimitsSchema = z.object({
   perDay: z.number().int().positive(),
 });
 
+export { apiLimitsSchema, DEFAULT_API_LIMITS, type ApiLimits } from './limits';
+export { agentLimitsSchema, DEFAULT_PROPOSALS_PER_DAY, type AgentLimits } from './limits';
+
 /**
  * Marks the firm as the public demo — a firm a stranger signs in to with one
  * click, as one of these staff members. It is one of the three conditions on
@@ -133,6 +137,8 @@ const settingsSchema = z.object({
   documents: documentsSchema.default(EMPTY_DOCUMENTS),
   features: z.record(z.string(), z.boolean()).default({}),
   aiLimits: aiLimitsSchema.nullable().default(null),
+  apiLimits: apiLimitsSchema.nullable().default(null),
+  agents: agentLimitsSchema.nullable().default(null),
   demo: demoSchema.default({ enabled: false, personas: [] }),
 });
 
@@ -150,6 +156,10 @@ export interface FirmConfig {
   documents: FirmSettings['documents'];
   features: FirmSettings['features'];
   aiLimits: FirmSettings['aiLimits'];
+  /** Never null: the firm's own ceilings, or DEFAULT_API_LIMITS. */
+  apiLimits: ApiLimits;
+  /** Suggestions one installation's agents may file a Manila day: the firm's own, or DEFAULT_PROPOSALS_PER_DAY. */
+  proposalsPerDay: number;
   demo: FirmSettings['demo'];
 }
 
@@ -188,6 +198,8 @@ export const getFirmConfig = cache(async (firmId: string): Promise<FirmConfig> =
     documents: settings.documents,
     features: settings.features,
     aiLimits: settings.aiLimits,
+    apiLimits: settings.apiLimits ?? DEFAULT_API_LIMITS,
+    proposalsPerDay: proposalsPerDay(settings.agents),
     demo: settings.demo,
   };
 });

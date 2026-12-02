@@ -2,6 +2,9 @@ import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { homeFor, refusedDestination } from '@/lib/nav/access';
+import {
+  STAFF_FRAME_ANCESTORS, framedPanelHosts, hasOwnFramingPolicy, isRecordPage, recordPageCsp, type FramingInstallation,
+} from '@/lib/apps/panel-csp';
 
 // Host → firm mapping memo. firm_domains changes are operator-rare; a short
 // TTL keeps the per-request cost at zero without a staleness footgun.
@@ -42,23 +45,26 @@ async function resolveHostFirm(
 // Portal-flag memo. Same rationale and TTL as the host memo above: this runs
 // on every portal request and an operator flipping the flag is rare.
 const portalFlagMemo = new Map<string, { enabled: boolean; at: number }>();
+const PORTAL_APP_ID = 'client-portal';
 
 /**
  * Is the client portal on for this firm?
  *
  * lib/firm/features.ts is the authority on the guard matrix, but the proxy runs
  * on the edge runtime and that module reaches node:crypto and web-push through
- * its credential and platform predicates. `portal` is the one feature with no
- * platform env and no bring-your-own credentials, so its guard is exactly the
- * two conditions below and this cannot drift into a weaker rule. Adding a
- * third level to `portal` means giving the proxy a different mechanism, not
- * quietly extending this function.
+ * its credential and platform predicates, and the registry behind its consent
+ * check. So this is the edge's coarse copy: entitled, switched on, not blocked
+ * on the instance, and a live `client-portal` installation. Whether that
+ * installation's consent still covers what the portal shows clients is decided
+ * on the node side, in `getPortalSession()`, which every portal page and
+ * `/api/portal` handler goes through — a portal the proxy lets past is still
+ * refused there.
  */
 async function portalEnabled(service: SupabaseClient, firmId: string): Promise<boolean> {
   const hit = portalFlagMemo.get(firmId);
   if (hit && Date.now() - hit.at < HOST_TTL_MS) return hit.enabled;
 
-  const [firm, integration] = await Promise.all([
+  const [firm, integration, policy, installation] = await Promise.all([
     service.from('firms').select('settings').eq('id', firmId).maybeSingle(),
     service
       .from('firm_integrations')
@@ -66,13 +72,64 @@ async function portalEnabled(service: SupabaseClient, firmId: string): Promise<b
       .eq('firm_id', firmId)
       .eq('feature', 'portal')
       .maybeSingle(),
+    service.from('platform_app_policy').select('blocked').eq('app_id', PORTAL_APP_ID).maybeSingle(),
+    service
+      .from('app_installations')
+      .select('status')
+      .eq('firm_id', firmId)
+      .eq('app_id', PORTAL_APP_ID)
+      .neq('status', 'removed')
+      .maybeSingle(),
   ]);
 
   const entitled = (firm.data?.settings as { features?: Record<string, boolean> } | null)
     ?.features?.portal === true;
-  const enabled = entitled && integration.data?.enabled === true;
+  const enabled =
+    entitled &&
+    integration.data?.enabled === true &&
+    !policy.error &&
+    policy.data?.blocked !== true &&
+    installation.data?.status === 'active';
   portalFlagMemo.set(firmId, { enabled, at: Date.now() });
   return enabled;
+}
+
+/**
+ * The panel hosts a record's page may frame. The edge's coarse copy of
+ * `loadConnectedInstallations` (lib/apps/extensions.ts), for the same reason
+ * as `portalEnabled`: Connected apps entitled and switched on for the firm,
+ * the app not blocked on the instance, and only the hosts of its approved
+ * manifest's panels — an action's host is never framed.
+ */
+async function recordPageFrameHosts(service: SupabaseClient, firmId: string): Promise<string[]> {
+  // Most firms have no connected apps, so a record page costs them the two
+  // switch reads and nothing more; the installations are read only when both
+  // say yes. Every Postgres connection counts here (CLAUDE.md, "Connection
+  // budget"): this runs on every record-page request.
+  const [firm, integration] = await Promise.all([
+    service.from('firms').select('entitled:settings->features->connected_apps').eq('id', firmId).maybeSingle(),
+    service
+      .from('firm_integrations')
+      .select('enabled')
+      .eq('firm_id', firmId)
+      .eq('feature', 'connected_apps')
+      .maybeSingle(),
+  ]);
+  if ((firm.data as { entitled?: unknown } | null)?.entitled !== true || integration.data?.enabled !== true) return [];
+  const [installs, blocked] = await Promise.all([
+    service
+      .from('app_installations')
+      .select('app_id, panel_hosts, panels:manifest->panels')
+      .eq('firm_id', firmId)
+      .eq('status', 'active')
+      .eq('kind', 'connected'),
+    service.from('platform_app_policy').select('app_id').eq('blocked', true),
+  ]);
+  if (installs.error || blocked.error) return [];
+  return framedPanelHosts(
+    (installs.data ?? []) as FramingInstallation[],
+    new Set(((blocked.data ?? []) as { app_id: string }[]).map((r) => r.app_id)),
+  );
 }
 
 /**
@@ -166,6 +223,13 @@ export async function proxy(req: NextRequest) {
   const authUserId = verified?.claims.sub;
 
   if (!authUserId) {
+    // An app's authorization request comes back after sign-in (LoginForm's
+    // afterSignIn takes only an /oauth/authorize path).
+    if (pathname === '/oauth/authorize') {
+      const loginUrl = new URL('/login', req.url);
+      loginUrl.searchParams.set('next', `${pathname}${req.nextUrl.search}`);
+      return redirect(loginUrl);
+    }
     // The query rides along: on the public demo, `/?as=partner` is a link from
     // the marketing site, and the login page is what acts on it.
     const loginUrl = new URL(
@@ -348,9 +412,20 @@ export async function proxy(req: NextRequest) {
     return redirect(new URL('/dashboard', req.url));
   }
 
+  // No other site frames a staff page. A record's page may frame its own
+  // previews and the panels of the firm's active outside apps, and nothing
+  // else (lib/apps/panel-csp.ts) — read on those pages only.
+  if (!pathname.startsWith('/api/') && !hasOwnFramingPolicy(pathname)) {
+    let policy = STAFF_FRAME_ANCESTORS;
+    if (isRecordPage(pathname) && teamFirmId) {
+      policy = recordPageCsp(await recordPageFrameHosts(service, teamFirmId), process.env.NEXT_PUBLIC_SUPABASE_URL);
+    }
+    response.headers.set('Content-Security-Policy', policy);
+  }
+
   return response;
 }
 
 export const config = {
-  matcher: ['/((?!login|portal/login|portal/auth|intake|api/public|api/auth|api/dev|api/members|api/admin|api/notifications/email-briefer|api/notifications/generate|api/embeddings|api/file-analysis|api/matter-summary|api/deliverable-analyze|api/matter-health|api/sla/evaluate|api/matters/auto-archive|api/cron|api/issuances/scrape-batch|api/me|api/chat|api/calendar|api/preview|api/push|api/people|api/entity-detail|_next/static|_next/image|favicon.ico|.*\\.png|.*\\.svg|.*\\.ico|.*\\.jpg|.*\\.jpeg|.*\\.webp).*)'],
+  matcher: ['/((?!login|portal/login|portal/auth|intake|api/public|api/auth|api/dev|api/members|api/admin|api/notifications/email-briefer|api/notifications/generate|api/embeddings|api/file-analysis|api/matter-summary|api/deliverable-analyze|api/matter-health|api/sla/evaluate|api/matters/auto-archive|api/cron|api/issuances/scrape-batch|api/me|api/chat|api/calendar|api/preview|api/push|api/people|api/entity-detail|api/v1|api/oauth|\\.well-known|sdk/|schemas/|_next/static|_next/image|favicon.ico|.*\\.png|.*\\.svg|.*\\.ico|.*\\.jpg|.*\\.jpeg|.*\\.webp).*)'],
 };

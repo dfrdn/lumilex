@@ -135,8 +135,8 @@ function toMark(s: Record<string, unknown>, d: MarkDisplay | undefined, next: Po
   };
 }
 
-export async function loadPortalTrademarks(db: SupabaseClient, clientId: string): Promise<PortalMark[]> {
-  const { markIds } = await portalScope(db, clientId);
+export async function loadPortalTrademarks(db: SupabaseClient, firmId: string, clientId: string): Promise<PortalMark[]> {
+  const { markIds } = await portalScope(db, firmId, clientId);
   if (!markIds.length) return [];
   const status: Record<string, unknown>[] = [];
   const items: ItemRow[] = [];
@@ -162,10 +162,11 @@ export async function loadPortalTrademarks(db: SupabaseClient, clientId: string)
 
 export async function loadPortalTrademark(
   db: SupabaseClient,
+  firmId: string,
   clientId: string,
   markId: string,
 ): Promise<PortalMarkDetail | null> {
-  const { markIds, links, matterName } = await portalScope(db, clientId);
+  const { markIds, links, matterName } = await portalScope(db, firmId, clientId);
   if (!markIds.includes(markId)) return null;
   return buildPortalTrademark(db, markId, { links, matterName });
 }

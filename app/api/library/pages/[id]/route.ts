@@ -13,6 +13,7 @@ import { isOutOfScope } from '@/lib/library/scope';
 import {
   canDeleteKind, canEditKind, canPublishKind, isHandbookKind, publishBlockedReason, slugify,
 } from '@/lib/library/model';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 function pageId(raw: string): number | null {
   const n = Number(raw);
@@ -22,6 +23,8 @@ function pageId(raw: string): number | null {
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'library');
+  if (notInstalled) return notInstalled;
   const id = pageId((await params).id);
   if (!id) return NextResponse.json({ error: 'Invalid id' }, { status: 400 });
   const loaded = await loadLibraryPage(id);
@@ -40,6 +43,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'library');
+  if (notInstalled) return notInstalled;
   const role = session.user.role ?? 'lawyer';
   const id = pageId((await params).id);
   if (!id) return NextResponse.json({ error: 'Invalid id' }, { status: 400 });
@@ -144,6 +149,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'library');
+  if (notInstalled) return notInstalled;
   const role = session.user.role ?? 'lawyer';
   const id = pageId((await params).id);
   if (!id) return NextResponse.json({ error: 'Invalid id' }, { status: 400 });

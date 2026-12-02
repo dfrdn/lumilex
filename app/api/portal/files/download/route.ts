@@ -39,7 +39,7 @@ export async function GET(req: Request) {
   const { path, name } = parsed.data;
 
   const service = getServiceDbForFirm(session.firmId);
-  const allowed = await loadPortalVisiblePaths(service, session.user.clientId);
+  const allowed = await loadPortalVisiblePaths(service, session.firmId, session.user.clientId);
   if (!allowed.has(path)) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }

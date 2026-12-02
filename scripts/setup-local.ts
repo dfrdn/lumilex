@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'child_process';
-import { randomBytes } from 'crypto';
+import { generateKeyPairSync, randomBytes } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { Client } from 'pg';
@@ -13,8 +13,8 @@ import { readLedger } from './migration-ledger';
  *   npm run setup:local -- --firm my-firm.json --operator you@your-firm.ph
  *
  *   1. starts the stack (`supabase start`) if it is not running;
- *   2. writes .env.local for it, with fresh CRON_SECRET and
- *      INTEGRATION_CREDS_KEY, unless one exists already;
+ *   2. writes .env.local for it, with fresh CRON_SECRET,
+ *      INTEGRATION_CREDS_KEY and APP_SIGNING_KEY, unless one exists already;
  *   3. builds the database (scripts/bootstrap-database.ts) if it is empty;
  *   4. provisions a firm from a config (default scripts/self-host/firm.example.json);
  *   5. makes a platform operator, if --operator names one.
@@ -101,6 +101,7 @@ function localEnvFile(stack: StackStatus): string {
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: stack.PUBLISHABLE_KEY,
     CRON_SECRET: randomBytes(32).toString('hex'),
     INTEGRATION_CREDS_KEY: randomBytes(32).toString('base64'),
+    APP_SIGNING_KEY: generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64'),
   };
   const template = fs.readFileSync(path.join(ROOT, '.env.local.example'), 'utf8');
   return template.replace(/^([A-Z0-9_]+)=.*$/gm, (line, key: string) => (key in values ? `${key}=${values[key]}` : line));
@@ -153,7 +154,7 @@ async function main(): Promise<void> {
     console.log('Exists and points at the local stack — using it as it is.');
   } else {
     fs.writeFileSync(args.envFile, localEnvFile(stack), { mode: 0o600 });
-    console.log('Written, with a fresh CRON_SECRET and INTEGRATION_CREDS_KEY.');
+    console.log('Written, with a fresh CRON_SECRET, INTEGRATION_CREDS_KEY and APP_SIGNING_KEY.');
   }
   const env = readEnvFile(args.envFile);
   const instanceEnv: Record<string, string> = Object.fromEntries(

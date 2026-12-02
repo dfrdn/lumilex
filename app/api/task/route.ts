@@ -2,8 +2,27 @@ import { NextResponse } from 'next/server';
 import { getSession } from '@/lib/session';
 import { getSupabaseServerAuthClient } from '@/lib/supabase-server';
 import { getServiceDbForFirm } from '@/lib/tenancy/service-db';
-import { mintId } from '@/lib/ids';
-import { TASK_STATUS } from '@/lib/task-status';
+import { getClientIP } from '@/lib/audit';
+import { ApiProblem } from '@/lib/api/v1/problem';
+import { coreContextForSession } from '@/lib/core/context';
+import { CoreForbidden } from '@/lib/core/errors';
+import { createTask, updateTask } from '@/lib/core/tasks';
+
+/*
+ * The Tasks app's own write routes, on lib/core/tasks — the same functions
+ * /api/v1/tasks calls, so a task made here and one made by an app are the
+ * same record, audited as whoever made it.
+ */
+
+function failure(err: unknown, notFound: string): NextResponse {
+  if (err instanceof ApiProblem && err.code === 'not_found') {
+    return NextResponse.json({ error: notFound }, { status: 404 });
+  }
+  if (err instanceof CoreForbidden) return NextResponse.json({ error: err.message }, { status: 403 });
+  const message = err instanceof Error ? err.message : 'Unknown error';
+  console.error('[task] Error:', message);
+  return NextResponse.json({ error: message }, { status: 500 });
+}
 
 export async function POST(req: Request) {
   const session = await getSession();
@@ -13,65 +32,34 @@ export async function POST(req: Request) {
 
   const { name, matterId, dueDate, priority, assigneeIds } = await req.json();
 
-  if (!name) {
+  if (!name || typeof name !== 'string') {
     return NextResponse.json({ error: 'Name is required' }, { status: 400 });
   }
 
   try {
-    const supabase = await getSupabaseServerAuthClient();
-
-    // Resolve matter name
-    let matterName = '';
-    if (matterId) {
-      const { data: matterRow } = await supabase
-        .from('matters')
-        .select('name')
-        .eq('notion_id', matterId)
-        .single();
-      matterName = matterRow?.name ?? '';
-    }
-
-    const tempId = mintId('task');
-    const { error: dbErr } = await supabase
-      .from('tasks')
-      .insert({
-        firm_id: session.firmId,
-        notion_id: tempId,
-        notion_url: '',
-        name,
-        matter_id: matterId ?? null,
-        matter_name: matterName,
-        due_date: dueDate ?? null,
-        status: TASK_STATUS.NOT_STARTED,
-        priority: priority ?? '',
-        done: false,
-        assignee_ids: assigneeIds ?? [],
-        notes: '',
-        created_time: new Date().toISOString(),
-        notion_last_edited_at: new Date().toISOString(),
-        synced_at: new Date().toISOString(),
-      });
-
-    if (dbErr) {
-      console.error('[task] Supabase insert error:', dbErr.message);
-      return NextResponse.json({ error: dbErr.message }, { status: 500 });
-    }
-
+    const ctx = coreContextForSession(session, await getSupabaseServerAuthClient(), 'tasks', { ip: getClientIP(req) });
+    await createTask(ctx, {
+      name,
+      matter_id: typeof matterId === 'string' ? matterId : '',
+      due_date: dueDate ?? null,
+      priority: priority ?? undefined,
+      assignee_ids: Array.isArray(assigneeIds) ? assigneeIds : undefined,
+    });
     return NextResponse.json({ ok: true });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Unknown error';
-    console.error('[task] Error:', message);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return failure(err, 'Matter not found');
   }
 }
 
 /**
  * PATCH — toggle a task's `done` flag.
  *
- * Authorization is assignee-based (or a managing role): a task can be assigned to
- * someone who isn't on its matter's team, so the RLS matter-access gate on `tasks`
- * would wrongly 404 the assignee's own read/write. We therefore authorize in-app
- * against `assignee_ids` and run the DB ops on the service-role client.
+ * Authorization is assignee-based (or a managing role), in
+ * `personMayUpdateTask`: a task can be assigned to someone who isn't on its
+ * matter's team, so the RLS matter-access gate on `tasks` would wrongly 404
+ * the assignee's own write. lib/core reads it through the person's own client
+ * first and reaches for the firm-scoped service client only for a task RLS
+ * hides from them.
  */
 export async function PATCH(req: Request) {
   const session = await getSession();
@@ -87,40 +75,11 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: 'done must be boolean' }, { status: 400 });
   }
 
-  const supabase = getServiceDbForFirm(session.firmId);
-  const { data: existing, error: fetchErr } = await supabase
-    .from('tasks')
-    .select('notion_id, assignee_ids, status')
-    .eq('notion_id', id)
-    .single();
-
-  if (fetchErr || !existing) {
-    return NextResponse.json({ error: 'Task not found' }, { status: 404 });
+  try {
+    const ctx = coreContextForSession(session, await getSupabaseServerAuthClient(), 'tasks', { ip: getClientIP(req) });
+    await updateTask(ctx, id, { done }, { assigneeDb: getServiceDbForFirm(session.firmId) });
+    return NextResponse.json({ ok: true, done });
+  } catch (err: unknown) {
+    return failure(err, 'Task not found');
   }
-
-  const requester = session.user.notionUserId;
-  const assignees: string[] = existing.assignee_ids ?? [];
-  const isAssignee = assignees.includes(requester);
-  const role = session.user.role;
-  const canManage = role === 'admin' || role === 'super_user' || role === 'partner';
-  if (!isAssignee && !canManage) {
-    return NextResponse.json(
-      { error: "You can't update this task — you're not one of its assignees." },
-      { status: 403 },
-    );
-  }
-
-  const nextStatus = done ? 'Done' : (existing.status === 'Done' ? 'In progress' : existing.status);
-
-  const { error: updateErr } = await supabase
-    .from('tasks')
-    .update({ done, status: nextStatus, notion_last_edited_at: new Date().toISOString() })
-    .eq('notion_id', id);
-
-  if (updateErr) {
-    console.error('[task] Supabase update error:', updateErr.message);
-    return NextResponse.json({ error: updateErr.message }, { status: 500 });
-  }
-
-  return NextResponse.json({ ok: true, done });
 }

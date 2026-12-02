@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { getSession } from '@/lib/session';
-import { isFeatureAvailable } from '@/lib/firm/features';
+import { isFeatureAvailable, resolveFeatureFlags } from '@/lib/firm/features';
 import {
   Users, FolderOpen, FileText, CheckSquare, Gavel, Handshake, Paperclip,
   ChevronRight, Scale, UserPlus, Eye, Info, Receipt,
@@ -76,16 +76,25 @@ export default async function ClientDetail({ id }: { id: string }) {
     (userRole === 'partner' || userRole === 'admin' || userRole === 'super_user') &&
     (await isFeatureAvailable(session.firmId, 'portal'));
 
+  const flags = await resolveFeatureFlags(session.firmId);
+  const subjectTypes: ClientSubjectRow['type'][] = [
+    ...(flags.corporate_secretary ? (['corporation'] as const) : []),
+    ...(flags.trademarks ? (['trademark'] as const) : []),
+  ];
+
   const authed = await getSupabaseServerAuthClient();
   const [matters, { data: subjectRows }] = await Promise.all([
     getClientMattersWithCounts(id, session.firmId),
-    authed
-      .from('subject_status')
-      .select('subject_id, type, name, lifecycle_status, company_type, identifier, health, overdue, next_label, next_due')
-      .eq('client_id', id)
-      .order('overdue', { ascending: false })
-      .order('next_due', { ascending: true, nullsFirst: false })
-      .order('name'),
+    subjectTypes.length === 0
+      ? Promise.resolve({ data: [] as Record<string, unknown>[] })
+      : authed
+          .from('subject_status')
+          .select('subject_id, type, name, lifecycle_status, company_type, identifier, health, overdue, next_label, next_due')
+          .eq('client_id', id)
+          .in('type', subjectTypes)
+          .order('overdue', { ascending: false })
+          .order('next_due', { ascending: true, nullsFirst: false })
+          .order('name'),
   ]);
 
   const subjects: ClientSubjectRow[] = (subjectRows ?? []).map((r) => ({

@@ -3,6 +3,7 @@ import { getSession } from '@/lib/session';
 import { getSupabaseServerAuthClient } from '@/lib/supabase-server';
 import { rowToCorporationPerson } from '@/lib/corporation-row';
 import { logAudit, getClientIP } from '@/lib/audit';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 /**
  * Edit a person's own details — name, nationality, IDs, address — once, for
@@ -33,6 +34,8 @@ interface Ctx {
 export async function PATCH(req: Request, { params }: Ctx) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
 
   const { id, personRecordId } = await params;
   const body = await req.json().catch(() => null);

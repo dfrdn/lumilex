@@ -1,5 +1,5 @@
 import { Bike, BarChart3, Calendar, Clock, Eye, Send, MessageSquare } from 'lucide-react';
-import { settingsEntry } from './settings-entry';
+import { appsEntry, settingsEntry } from './settings-entry';
 import type { NavPage, NavSection } from './types';
 
 /** Every page that came with the liaison sidebar: before any "New" window. */
@@ -38,4 +38,5 @@ export const LIAISON_PAGES: NavPage[] = [
     keywords: ['message', 'dm'] },
   // The liaison sidebar keeps Settings: its people work from a phone.
   { ...settingsEntry('workspace', '/liaison/settings', true), addedOn: SHELL_PAGES },
+  appsEntry('workspace', '/liaison/apps'),
 ];

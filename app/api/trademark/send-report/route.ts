@@ -8,6 +8,8 @@ import { buildTrademarkPlaceholders } from '@/lib/trademark-report-context';
 import { substituteDocxPlaceholders } from '@/lib/docx/placeholder-substitution';
 import { loadOutboundIdentity, mailboxNotConfigured } from '@/lib/firm/outbound-identity';
 import type { Trademark } from '@/types/notion';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
+import { requireDisclosure, disclosureRefusal } from '@/lib/apps/disclosure-gate';
 
 const ALLOWED_ROLES = new Set(['admin', 'lawyer', 'partner', 'super_user']);
 
@@ -63,6 +65,15 @@ export async function POST(req: NextRequest) {
   const session = await getSession();
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'trademarks');
+  if (notInstalled) return notInstalled;
+  try {
+    await requireDisclosure(session.firmId, 'trademarks', 'resend-client-report');
+  } catch (err) {
+    const refused = disclosureRefusal(err);
+    if (refused) return refused;
+    throw err;
   }
   const role = session.user.role ?? 'lawyer';
   if (!ALLOWED_ROLES.has(role)) {

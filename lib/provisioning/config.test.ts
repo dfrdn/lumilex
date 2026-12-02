@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { PRACTICE_AREA_KEYS } from '@/lib/firm/feature-shape';
 import {
   parseProvisionConfig,
   assertMatchesPattern,
@@ -139,15 +140,17 @@ describe('derivedDocumentRoot', () => {
 });
 
 describe('entitlementMap', () => {
-  it('is empty by default — an unlisted feature is off', () => {
-    expect(entitlementMap(parseProvisionConfig(MINIMAL))).toEqual({});
+  const AREAS = Object.fromEntries(PRACTICE_AREA_KEYS.map((key) => [key, true]));
+
+  it('holds only the practice areas by default — any other unlisted feature is off', () => {
+    expect(entitlementMap(parseProvisionConfig(MINIMAL))).toEqual(AREAS);
   });
 
-  it('marks only what the firm bought', () => {
+  it('marks what the firm bought, beside the practice areas', () => {
     const config: ProvisionConfig = parseProvisionConfig({
       ...MINIMAL,
       features: ['portal', 'sharepoint'],
     });
-    expect(entitlementMap(config)).toEqual({ portal: true, sharepoint: true });
+    expect(entitlementMap(config)).toEqual({ ...AREAS, portal: true, sharepoint: true });
   });
 });

@@ -23,7 +23,7 @@
  */
 
 import { z } from 'zod';
-import { FEATURE_KEYS } from '@/lib/firm/features';
+import { FEATURE_KEYS, PRACTICE_AREA_KEYS } from '@/lib/firm/features';
 
 const hex = z
   .string()
@@ -118,9 +118,11 @@ export const provisionConfigSchema = z.object({
 
   /**
    * The entitlement half of the feature guard — what this firm is signed up
-   * for. It does not switch anything on: every `firm_integrations` row is
-   * written disabled regardless, so an operator still turns each one on once
-   * its credentials are in. Default empty: an unlisted feature is off.
+   * for, beyond the practice areas, which every firm is entitled to and gets
+   * installed (`PRACTICE_AREA_KEYS`). Listing a key switches nothing on: its
+   * `firm_integrations` row is written disabled, and a partner installs it
+   * from the Apps page once its credentials are in. Default empty: an
+   * unlisted feature is off.
    */
   features: z.array(z.enum(FEATURE_KEYS)).default([]),
 });
@@ -190,7 +192,11 @@ export function derivedDocumentRoot(config: ProvisionConfig, kind: 'finance' | '
   return `${config.shortName} ${kind === 'finance' ? 'Finance' : 'Corporate'}`;
 }
 
-/** `firms.settings.features` — the entitlement map, absent keys meaning off. */
+/**
+ * `firms.settings.features` — the entitlement map, absent keys meaning off.
+ * The practice areas are always in it: they are installed for a new firm, and
+ * a partner removes one from the Apps page if the firm has no use for it.
+ */
 export function entitlementMap(config: ProvisionConfig): Record<string, boolean> {
-  return Object.fromEntries(config.features.map((key) => [key, true]));
+  return Object.fromEntries([...PRACTICE_AREA_KEYS, ...config.features].map((key) => [key, true]));
 }

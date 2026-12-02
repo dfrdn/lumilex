@@ -11,6 +11,7 @@ import type { CorporationStatus } from '@/types/corporations';
 import { logAudit, getClientIP } from '@/lib/audit';
 import { CORPORATION_SELECT, setMatterLink } from '@/lib/corporations/matter-links';
 import { changePortalVisible, parsePortalSwitch } from '@/lib/portal/switch-access';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 function filled(v: unknown): boolean {
   return typeof v === 'string' && v.trim().length > 0;
@@ -102,6 +103,8 @@ const PATCH_COLUMNS: Record<string, string> = {
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
   const { id } = await params;
   const supabase = await getSupabaseServerAuthClient();
   const { data } = await supabase.from('corporations').select(CORPORATION_SELECT).eq('id', id).maybeSingle();
@@ -112,6 +115,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
 
   const { id } = await params;
   const body = await req.json().catch(() => null);
@@ -285,6 +290,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
   const role = session.user.role;
   if (role !== 'super_user' && role !== 'partner') {
     return NextResponse.json({ error: 'Insufficient permissions' }, { status: 403 });

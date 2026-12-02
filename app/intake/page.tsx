@@ -2,7 +2,10 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import IntakeFormClient from './IntakeFormClient';
 import { BrandMonogram } from '@/components/BrandMark';
+import { headers } from 'next/headers';
 import { brandDisplayName, resolveRequestBrand } from '@/lib/firm/web-brand';
+import { findFirmIdByHost } from '@/lib/firm/config';
+import { requireAppInstalled } from '@/lib/apps/gate';
 
 export async function generateMetadata(): Promise<Metadata> {
   const firmName = brandDisplayName(await resolveRequestBrand());
@@ -17,6 +20,10 @@ export async function generateMetadata(): Promise<Metadata> {
 // Public page — excluded from auth middleware in proxy.ts. The firm comes from
 // the request Host; an unmapped host renders neutral chrome and names no firm.
 export default async function PublicIntakePage() {
+  // An unmapped host names no firm and takes no submission; a firm that
+  // removed Prospects & proposals has no form at all.
+  const firmId = await findFirmIdByHost((await headers()).get('host') ?? '');
+  if (firmId) await requireAppInstalled('intake', firmId);
   const brand = await resolveRequestBrand();
   const firmName = brandDisplayName(brand);
   return (

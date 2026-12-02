@@ -5,12 +5,15 @@ import { TRADEMARK_SELECT, rowToTrademark } from '@/lib/trademark-row';
 import { designationStartingPoint, insertTrademark, startingPoint } from '@/lib/trademarks/create';
 import { validateBody, trademarkCreateSchema } from '@/lib/validation';
 import { manilaToday } from '@/lib/dates';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 export async function POST(req: Request) {
   const session = await getSession();
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'trademarks');
+  if (notInstalled) return notInstalled;
 
   const validation = await validateBody(req, trademarkCreateSchema);
   if (!validation.success) return validation.response;

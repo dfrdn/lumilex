@@ -1,5 +1,6 @@
 import { getSession } from '@/lib/session';
 import { redirect, notFound } from 'next/navigation';
+import { requireEntityAppInstalled } from '@/lib/apps/gate';
 import AdminEntityPage from '@/components/admin/AdminEntityPage';
 import { ENTITY_CONFIGS, type EntityConfig } from '@/lib/admin/entity-config';
 import { fetchAllEnumOptions } from '@/lib/enum-options';
@@ -26,6 +27,7 @@ export default async function AdminEntityRoute({ params }: Props) {
   if (!entityConfig) {
     notFound();
   }
+  await requireEntityAppInstalled(session.firmId, entity);
 
   const [enumOverrides, liaisonNames] = await Promise.all([
     fetchAllEnumOptions(session.firmId),

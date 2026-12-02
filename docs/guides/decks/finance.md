@@ -29,7 +29,7 @@ flowchart TD
     P --> BAL[Balances maintain themselves]
 ```
 
-<!-- notes: Steps: work accumulates unbilled → monthly curation per client → MP approval → automatic draft generation → send from finance@ → payments roll statuses → trigger-maintained balances → analytics read the trail. -->
+<!-- notes: Steps: work accumulates unbilled → monthly curation per client → MP approval → relationship-partner clearance → automatic draft generation → send from the firm's billing address → payments roll statuses → trigger-maintained balances → analytics read the trail. -->
 
 ---
 
@@ -37,11 +37,11 @@ flowchart TD
 
 **Pick the month, work the client list, close it out.**
 
-- Badges: Not submitted / Pending review / Changes requested / Approved
+- Badges: Not submitted / Pending review / Changes requested / Awaiting clearance / Cleared
 - Payment-risk chips: Owes / Overdue / Unlikely to pay
-- Bulk submit; **Generate approved (N)**; ZIP download
+- Bulk submit; **Generate cleared (N)**; ZIP download
 
-<!-- notes: Triage with the "At risk" filter first. The month-level buttons close out a billing month in two clicks once bundles are approved. -->
+<!-- notes: Triage with the "At risk" filter first. The month-level buttons close out a billing month in two clicks once bundles are cleared. -->
 
 ---
 
@@ -88,9 +88,9 @@ flowchart TD
 - Rejection requires a note; resubmit returns it to pending
 - **Clearance** — not approval — auto-generates the draft invoice
 - The MP can clear without the relationship partner (reason required; they're notified)
-- Any later non-MP edit resets to pending
+- Any later non-MP edit to entries or expenses resets to pending (an MP edit resets only the clearance)
 
-<!-- notes: Generation failure doesn't undo clearance — there's a Retry. Pre-approval breakdown PDFs are watermarked DRAFT, and list each lawyer's time grouped by matter. -->
+<!-- notes: Generation failure doesn't undo clearance — there's a Retry. Until the bundle is cleared, its breakdown PDF downloads watermarked DRAFT; breakdowns list each lawyer's time grouped by matter. A client whose relationship partner is Unassigned or inactive can't be submitted or approved until a partner assigns one. -->
 
 ---
 
@@ -102,7 +102,7 @@ flowchart TD
 - Revenue, profitability, cash flow: pre-VAT
 - Previous balance is added after VAT
 
-<!-- notes: One canonical computation feeds every surface, so the letter, breakdown, receivables, and statement cannot disagree. VAT is a BIR pass-through, not income — hence pre-VAT analytics. -->
+<!-- notes: Stored totals and every revenue analytic are pre-VAT; the letter's headline, receivables and statements are VAT-inclusive. The statement, receivables page and next invoice's previous balance read the same running balance. -->
 
 ---
 
@@ -122,6 +122,7 @@ flowchart TD
 
 - Upload wet-signed PDFs or use the generated ones
 - The billing email comes from the Billing Letter page; recipients from billing settings
+- Copy to the relationship / managing partner if you want
 - Sends from the firm's billing address; flags everything billed
 
 <!-- notes: "Billed" = "on a SENT invoice" — one helper owns the flag, and regenerating or reverting to draft rolls it back. "No email for client: X" means the client record needs a contact email or the bundle needs a billing email. -->
@@ -136,7 +137,7 @@ flowchart TD
 - Sent invoices get a "Revised (R2)" notice
 - ⚠️ Delete draft: files gone, entries released, permanent
 
-<!-- notes: Regenerate requires the bundle's review to be approved. Use it when a bundle changed after generation — then re-send explicitly. -->
+<!-- notes: Regenerate requires the bundle to be approved and cleared. Use it when a bundle changed after generation — then re-send explicitly. The Regenerate button at the top of Invoices does several at once. -->
 
 ---
 
@@ -186,7 +187,7 @@ flowchart LR
 - Post-send credit (settles without cash)
 - On-account receipt — allocates oldest-first, ⚠️ reverses whole
 
-<!-- notes: "Record a payment toward the running balance" handles cheques that don't name an invoice: brought-forward first, then invoices chronologically, surplus becomes advance deposit — one OA receipt reference. Credits are refused on drafts (regenerate with a discount instead); reverse credits from the credit dialog. -->
+<!-- notes: "Record a payment toward the running balance" handles cheques that don't name an invoice: brought-forward first, then invoices chronologically, surplus becomes advance deposit — one OA receipt reference. Credits are refused on drafts (regenerate with a discount instead); reverse a credit from the credit dialog or its undo. -->
 
 ---
 
@@ -194,11 +195,11 @@ flowchart LR
 
 **Age picks the template; the statement always foots.**
 
-- Reminder ≤30d · Overdue 31–60d · Final >60d (high importance)
-- Editable before sending, statement PDF attached
+- **Remind** picks by age: Reminder ≤30d · Overdue 31–60d · Final >60d
+- Editable before sending; letter and breakdown attached
 - Statement, receivables, and next invoice read one balance
 
-<!-- notes: Statement opening line is computed so it can't disagree with the receivables page. Ledger view gives the firm-wide journal; per-client ledger adds a running balance column. -->
+<!-- notes: Tick several invoices and Compose Follow-Up to send one template you pick. Statement opening line is computed so it can't disagree with the receivables page. Ledger view gives the firm-wide journal; per-client ledger adds a running balance column. -->
 
 ---
 
@@ -226,7 +227,7 @@ flowchart LR
     RE --> YOU[You mark reimbursed]
 ```
 
-<!-- notes: You own the Transportation Tariff (two rates per zone) and the Liaison Errand Costs report showing internal vs external vs margin. Zones deactivate softly — history keeps its references. -->
+<!-- notes: You own the Transportation Tariff (two rates per zone) and the Liaison Errand Costs report showing internal vs external vs margin. Zones deactivate softly — history keeps its references. Both pages belong to the Liaison app, which comes installed; a firm that removes it loses them. -->
 
 ---
 
@@ -261,7 +262,7 @@ flowchart LR
 - Early-payment discount booked as a credit when paid in time
 - Statuses and balances derive automatically
 - Recurring operating expenses at 1:00 AM
-- Post-approval edits reset review to pending
+- Post-approval edits to entries or expenses reset review to pending
 
 <!-- notes: If a number changed without you, it was one of these. The Basics guide's master table has the full schedule. -->
 
@@ -283,10 +284,10 @@ flowchart LR
 
 **Most surprises are name strings or VAT.**
 
-- Client "Inactive" on receivables → name/email mismatch on the record
+- Client "Inactive" on receivables → record not Active, or name mismatch
 - Partner numbers ≠ yours → sent-only, pre-VAT
 - Reimbursed expense still on a bundle → correct; flags are independent
 
 <!-- notes: Full list in the guide's final section. Cheatsheet for the monitor: docs/guides/cheatsheets/finance.md. -->
 
-_Last verified against commit `e072d1d5` on 2026-08-12._
+_Last verified against commit `3e5117a9` on 2026-12-03._

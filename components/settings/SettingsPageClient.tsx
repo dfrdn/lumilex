@@ -1044,6 +1044,8 @@ function SessionInfo({ profile }: { profile: Profile }) {
 /* ── Calendar feed ─────────────────────────────────────────── */
 interface FeedState {
   url: string | null;
+  /** A link exists and still works, but this instance cannot show it again. */
+  unreadable?: boolean;
   lastAccessedAt: string | null;
 }
 
@@ -1082,7 +1084,7 @@ function CalendarFeedCard() {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || 'Request failed');
-      setState({ url: json.url, lastAccessedAt: null });
+      setState({ url: json.url, unreadable: false, lastAccessedAt: null });
       setConfirmingRotate(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong');
@@ -1097,7 +1099,7 @@ function CalendarFeedCard() {
     try {
       const res = await fetch('/api/me/calendar-feed', { method: 'DELETE' });
       if (!res.ok) throw new Error('Request failed');
-      setState({ url: null, lastAccessedAt: null });
+      setState({ url: null, unreadable: false, lastAccessedAt: null });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong');
     } finally {
@@ -1124,6 +1126,32 @@ function CalendarFeedCard() {
 
       {!loaded ? (
         <div className="h-20 bg-[var(--background)] rounded-lg animate-pulse" />
+      ) : state?.unreadable ? (
+        <div className="space-y-3">
+          <p className="text-xs text-[var(--text-muted)] leading-relaxed">
+            You have a feed link, and anything subscribed to it keeps updating, but it can’t be shown here any
+            more. Replace it to get a new link — the old one stops updating, so re-subscribe with the new one on
+            every device.
+          </p>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => act('rotate')}
+              disabled={busy}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-navy-900 text-white dark:bg-gold-400 dark:text-stone-900 disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3 h-3 ${busy ? 'animate-spin' : ''}`} />
+              Replace link
+            </button>
+            <button
+              onClick={revoke}
+              disabled={busy}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 disabled:opacity-50"
+            >
+              <Trash2 className="w-3 h-3" />
+              Turn off
+            </button>
+          </div>
+        </div>
       ) : !state?.url ? (
         <button
           onClick={() => act('create')}

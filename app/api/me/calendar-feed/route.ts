@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { getSession } from '@/lib/session';
 import { getServiceDbForFirm } from '@/lib/tenancy/service-db';
 import { validateBody } from '@/lib/validation';
-import { ensureFeedToken, rotateFeedToken } from '@/lib/calendar/feed';
+import { ensureFeedToken, readFeedToken, rotateFeedToken } from '@/lib/calendar/feed';
 import { firmBaseUrl } from '@/lib/firm/config';
 import { logAudit, getClientIP } from '@/lib/audit';
 
@@ -17,17 +17,13 @@ import { logAudit, getClientIP } from '@/lib/audit';
  *
  * The token itself is read and written through the service-role client:
  * calendar_feed_tokens is deny-by-default under RLS, and every query here is
- * pinned to the caller's own person_id.
+ * pinned to the caller's own person_id. The table holds the token's hash and a
+ * sealed copy (lib/calendar/feed-token.ts); GET opens the copy to show the
+ * URL, and a copy that does not open is `unreadable` — the page offers a new
+ * link — never a 500.
  */
 
 const actionSchema = z.object({ action: z.enum(['create', 'rotate']) });
-
-interface TokenRow {
-  token: string;
-  created_at: string;
-  rotated_at: string | null;
-  last_accessed_at: string | null;
-}
 
 async function feedUrl(firmId: string, token: string): Promise<string> {
   return `${await firmBaseUrl(firmId)}/api/calendar/${token}.ics`;
@@ -39,19 +35,15 @@ export async function GET() {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const { data } = await getServiceDbForFirm(session.firmId)
-    .from('calendar_feed_tokens')
-    .select('token, created_at, rotated_at, last_accessed_at')
-    .eq('person_id', session.user.notionUserId)
-    .maybeSingle();
-
-  const row = data as TokenRow | null;
+  const link = await readFeedToken(session.firmId, session.user.notionUserId);
+  const times = link.state === 'none' ? null : link;
 
   return NextResponse.json({
-    url: row ? await feedUrl(session.firmId, row.token) : null,
-    createdAt: row?.created_at ?? null,
-    rotatedAt: row?.rotated_at ?? null,
-    lastAccessedAt: row?.last_accessed_at ?? null,
+    url: link.state === 'ok' ? await feedUrl(session.firmId, link.token) : null,
+    unreadable: link.state === 'unreadable',
+    createdAt: times?.createdAt ?? null,
+    rotatedAt: times?.rotatedAt ?? null,
+    lastAccessedAt: times?.lastAccessedAt ?? null,
   });
 }
 
@@ -72,6 +64,13 @@ export async function POST(req: NextRequest) {
     action === 'rotate'
       ? await rotateFeedToken(firmId, personId)
       : await ensureFeedToken(firmId, personId);
+
+  if (!token) {
+    return NextResponse.json(
+      { error: 'Your feed link can’t be shown any more. Replace it to get a new one.', code: 'feed_unreadable' },
+      { status: 409 },
+    );
+  }
 
   logAudit({
     firmId,

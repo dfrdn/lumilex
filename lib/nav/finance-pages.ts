@@ -2,7 +2,7 @@ import {
   Home, Receipt, DollarSign, Wallet, TrendingDown, TrendingUp, CreditCard, Settings, Mail, ClipboardCheck,
   Eye, MapPin, Users, CheckSquare, MessageSquare, List, BookOpen, Building2, Activity, Droplets, Landmark, Bike, Cog,
 } from 'lucide-react';
-import { settingsEntry } from './settings-entry';
+import { appsEntry, settingsEntry } from './settings-entry';
 import type { NavPage, NavSection } from './types';
 
 /** Every page that came with the finance sidebar: before any "New" window. */
@@ -29,6 +29,7 @@ export const FINANCE_PAGES: NavPage[] = [
   { section: 'workspace', sidebar: false, label: 'Chat', icon: MessageSquare, href: '/chat', matchPrefix: true, addedOn: BASE,
     description: 'Message colleagues, one to one or in matter channels.', keywords: ['message', 'dm'] },
   settingsEntry('workspace', '/dashboard/settings'),
+  appsEntry('workspace', '/dashboard/apps'),
 
   { section: 'billing', label: 'Review & Generate', icon: ClipboardCheck, href: '/finance/dtr-review', matchPrefix: true, addedOn: BASE,
     description: "Review each client's billable time for the month, then generate the invoices.",

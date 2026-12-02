@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/session';
 import { getSupabaseServerAuthClient } from '@/lib/supabase-server';
 import type { ProvisionChange, ProvisionVersion } from '@/lib/codes/model';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 export interface ProvisionReview {
   id: number;
@@ -26,6 +27,8 @@ export interface ProvisionDetail {
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'library');
+  if (notInstalled) return notInstalled;
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ error: 'Invalid id' }, { status: 400 });
 

@@ -7,15 +7,26 @@ import {
   updateFirmBranding,
   updateFirmEmailIdentity,
   updateFirmDocumentRoots,
+  updateFirmApiLimits,
+  updateFirmAgentLimits,
   setFirmStatus,
 } from '@/lib/platform/firms';
-import { brandingSchema, emailSchema, documentsSchema } from '@/lib/firm/config';
+import {
+  brandingSchema,
+  emailSchema,
+  documentsSchema,
+  apiLimitsSchema,
+  agentLimitsSchema,
+  DEFAULT_API_LIMITS,
+  DEFAULT_PROPOSALS_PER_DAY,
+} from '@/lib/firm/config';
 import { ProvisionError } from '@/lib/provisioning/provision';
 import { validateBody } from '@/lib/validation';
 import { logOperatorAudit, getClientIP } from '@/lib/audit';
 
 /**
- * Per-firm editing: identity, branding, email identity, document roots, status.
+ * Per-firm editing: identity, branding, email identity, document roots, API
+ * limits, the suggestions ceiling, status.
  *
  * One route with a `section` discriminator rather than five, because the
  * differences are the payload and the audit line, not the authorization or the
@@ -34,6 +45,8 @@ const bodySchema = z.discriminatedUnion('section', [
   z.object({ section: z.literal('email'), email: emailSchema }),
   z.object({ section: z.literal('documents'), documents: documentsSchema }),
   z.object({ section: z.literal('status'), status: z.enum(['active', 'suspended']) }),
+  z.object({ section: z.literal('apiLimits'), apiLimits: apiLimitsSchema.nullable() }),
+  z.object({ section: z.literal('agents'), agents: agentLimitsSchema.nullable() }),
 ]);
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -97,6 +110,24 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       case 'documents': {
         const documents = await updateFirmDocumentRoots(firm.id, body.documents);
         audit('settings.documents', JSON.stringify(firm.documents), JSON.stringify(documents));
+        break;
+      }
+      case 'apiLimits': {
+        const limits = await updateFirmApiLimits(firm.id, body.apiLimits);
+        audit(
+          'settings.apiLimits',
+          JSON.stringify(firm.apiLimits ?? DEFAULT_API_LIMITS),
+          JSON.stringify(limits ?? DEFAULT_API_LIMITS),
+        );
+        break;
+      }
+      case 'agents': {
+        const limits = await updateFirmAgentLimits(firm.id, body.agents);
+        audit(
+          'settings.agents.proposalsPerDay',
+          String(firm.agentLimits?.proposalsPerDay ?? DEFAULT_PROPOSALS_PER_DAY),
+          String(limits?.proposalsPerDay ?? DEFAULT_PROPOSALS_PER_DAY),
+        );
         break;
       }
       case 'status': {

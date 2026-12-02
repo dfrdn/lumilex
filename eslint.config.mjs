@@ -42,6 +42,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // An outside service with its own package (examples/notifier/README.md).
+    "examples/**",
   ]),
   // Multitenancy guard: app/lib code must not reach for the raw service-role
   // client. Firm-scoped access goes through getServiceDbForFirm.
@@ -65,22 +67,28 @@ const eslintConfig = defineConfig([
       "app/api/dev/team-signin/route.ts",
       //
       // auth-admin -- supabase.auth.admin lives on the GoTrue side of the
-      // client and has no firm dimension at all.
+      // client and has no firm dimension at all. mint-session.ts mints a
+      // session for an auth user (the demo's personas, an app's service
+      // account); service-accounts.ts creates and bans those accounts' auth
+      // users and writes their rows through getServiceDbForFirm.
       "app/api/admin/users/route.ts",
-      "app/api/auth/demo/route.ts",
+      "lib/auth/mint-session.ts",
+      "lib/api/service-accounts.ts",
       "app/api/clients/\\[id\\]/users/route.ts",
       "app/api/clients/\\[id\\]/users/\\[userId\\]/route.ts",
       "app/api/clients/\\[id\\]/users/\\[userId\\]/resend/route.ts",
       "app/api/user/change-password/route.ts",
       //
-      // global-tables -- reads firms, firm_domains, ph_holidays, rule_sets,
-      // rule_deadlines, agents or demo_access_requests, which are shared
-      // across every tenant.
+      // global-tables -- reads firms, firm_domains, ph_holidays, agents,
+      // demo_access_requests, platform_app_policy, platform_settings,
+      // platform_catalogs or platform_catalog_cache, which are shared across
+      // every tenant.
       "lib/agents/registry.ts",
+      "lib/apps/catalog-store.ts",
+      "lib/apps/instance-policy.ts",
       "lib/demo/access-store.ts",
       "lib/audit.ts",
       "lib/firm/config.ts",
-      "lib/legal/court-rules.ts",
       "lib/legal/date-calculator.ts",
       //
       // platform-operator -- the ONE deliberately cross-tenant surface
@@ -89,8 +97,15 @@ const eslintConfig = defineConfig([
       // has to write down, which is the whole point of the friction.
       //
       // Both entries read GLOBAL tables only: `platform_operators` (the
-      // operator identity, deny-by-default RLS, service-role its only reader)
-      // and `firms` / `firm_domains` (the tenant enumeration). Neither reads a
+      // operator identity, deny-by-default RLS, service-role its only reader),
+      // `firms` / `firm_domains` (the tenant enumeration),
+      // `platform_app_policy` (the instance's block list, written by
+      // setAppBlocked in lib/platform/firms.ts, and the versions trusted
+      // catalogs revoke), `platform_catalogs` / `platform_catalog_cache` /
+      // `platform_settings` (the catalogs the operator trusts and the
+      // instance's two switches) and `agents`, for the one
+      // row per agent a connected app's manifest declares (upsertAppAgent:
+      // manifest-derived, firm-free). Neither reads a
       // TENANT table unscoped -- lib/platform/firms.ts loops the firms it
       // found and reads each one's team, integrations and invoice settings
       // back through getServiceDbForFirm(firm.id), so the facade still pins
@@ -145,6 +160,9 @@ const eslintConfig = defineConfig([
       "app/portal/auth/callback/route.ts",
       "lib/calendar/feed.ts",
       "lib/telegram/auth.ts",
+      // An API key is the only thing an /api/v1 caller brings; its own row
+      // names the firm (resolve_app_token, an RPC).
+      "lib/api/v1/resolve-token.ts",
       // -- TRANSITIONAL sweep list: shrink to zero in the service-role sweep --
       // (scripts/audit-service-role.ts parses this block; keep the markers.)
       // Empty: the sweep is complete. A file added here is a debt, not an

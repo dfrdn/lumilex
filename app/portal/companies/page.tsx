@@ -20,9 +20,9 @@ export default async function PortalCompaniesPage() {
   // A client's JWT reads no firm table; the loaders scope to the session's client.
   const db = getServiceDbForFirm(session.firmId);
   const [companies, clientName, subjects] = await Promise.all([
-    loadPortalCompanies(db, session.user.clientId),
+    loadPortalCompanies(db, session.firmId, session.user.clientId),
     getPortalClientName(session.firmId, session.user.clientId),
-    portalSubjects(db, session.user.clientId),
+    portalSubjects(db, session.firmId, session.user.clientId),
   ]);
 
   return (

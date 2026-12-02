@@ -4,6 +4,7 @@ import { getSupabaseServerAuthClient } from '@/lib/supabase-server';
 import { logAudit, getClientIP } from '@/lib/audit';
 import { isDelivered, isClosed } from '@/lib/deliverable-status';
 import { manilaToday } from '@/lib/dates';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 const PATCH_COLUMNS: Record<string, string> = {
   status: 'status',
@@ -22,6 +23,8 @@ const PATCH_COLUMNS: Record<string, string> = {
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string; deliverableId: string }> }) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
 
   const { id, deliverableId } = await params;
   const body = await req.json().catch(() => null);

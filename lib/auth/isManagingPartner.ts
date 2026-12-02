@@ -1,3 +1,4 @@
+import { isServiceAccountId } from '@/lib/ids';
 import { getServiceDbForFirm } from '@/lib/tenancy/service-db';
 
 /**
@@ -17,7 +18,8 @@ export async function isManagingPartner(
   personId: string | null | undefined,
   firmId: string,
 ): Promise<boolean> {
-  if (!personId) return false;
+  // An app's service account is never a person, let alone this one.
+  if (!personId || isServiceAccountId(personId)) return false;
   const { data } = await getServiceDbForFirm(firmId)
     .from('team')
     .select('position')

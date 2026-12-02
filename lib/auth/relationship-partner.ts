@@ -1,3 +1,4 @@
+import { isServiceAccountId } from '@/lib/ids';
 import { getServiceDbForFirm } from '@/lib/tenancy/service-db';
 
 export interface RelationshipPartner {
@@ -217,7 +218,8 @@ export async function canClearBundle(
   clientName: string,
   firmId: string,
 ): Promise<boolean> {
-  if (!personId) return false;
+  // An app's service account signs off on nobody's bill.
+  if (!personId || isServiceAccountId(personId)) return false;
   const rp = await getRelationshipPartner(clientName, firmId);
   return !!rp && rp.active && rp.id === personId;
 }

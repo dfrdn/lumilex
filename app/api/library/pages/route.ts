@@ -10,6 +10,7 @@ import { showsDistilled } from '@/lib/library/scope';
 import {
   HANDBOOK_KINDS, SECTION_KINDS, canAuthorHandbook, isReviewer, slugify, type LibraryPageSummary,
 } from '@/lib/library/model';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 const LIST_COLUMNS =
   'id, slug, kind, title, summary, status, content_format, generated_by, model_used, author_id, author_name, pinned, version, external_url, visible_to_roles, created_at, updated_at';
@@ -31,6 +32,8 @@ function orSafe(q: string): string {
 export async function GET(req: NextRequest) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'library');
+  if (notInstalled) return notInstalled;
   const role = session.user.role ?? 'lawyer';
 
   const params = req.nextUrl.searchParams;
@@ -86,6 +89,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'library');
+  if (notInstalled) return notInstalled;
   const role = session.user.role ?? 'lawyer';
   if (!canAuthorHandbook(role)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 

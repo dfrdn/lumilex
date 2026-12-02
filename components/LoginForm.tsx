@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Mail, Lock, LogIn, AlertCircle } from 'lucide-react';
 import { getSupabaseBrowserAuthClient } from '@/lib/supabase-browser';
+import { afterSignIn } from '@/lib/oauth/after-sign-in';
 
 export default function LoginForm() {
   const [email, setEmail] = useState('');
@@ -29,8 +30,10 @@ export default function LoginForm() {
       return;
     }
 
-    // Middleware reads the cookie and redirects to the role-appropriate landing.
-    window.location.href = '/';
+    // Middleware reads the cookie and redirects to the role-appropriate landing,
+    // unless sign-in interrupted an app's authorization request: that goes back
+    // to the authorize page, and nowhere else a query could name.
+    window.location.href = afterSignIn(window.location.search);
   }
 
   return (

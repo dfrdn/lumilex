@@ -30,7 +30,8 @@ interface NotificationRow {
     | 'deadline_proposal'
     | 'intake'
     | 'engagement_signed'
-    | 'billing_clearance';
+    | 'billing_clearance'
+    | 'app_change';
   title: string;
   body?: string;
   href?: string;

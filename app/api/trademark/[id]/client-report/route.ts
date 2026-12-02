@@ -8,6 +8,7 @@ import { refNo } from '@/lib/trademark-deadlines';
 import { loadOutboundIdentity } from '@/lib/firm/outbound-identity';
 import { getServiceDbForFirm } from '@/lib/tenancy/service-db';
 import { signStoragePaths } from '@/lib/storage-sign';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 /**
  * GET /api/trademark/[id]/client-report?event=filing[&annexes=<json>]
@@ -22,6 +23,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'trademarks');
+  if (notInstalled) return notInstalled;
   const url = new URL(req.url);
   const event = url.searchParams.get('event');
   if (!isReportEvent(event)) return NextResponse.json({ error: 'Unknown report' }, { status: 400 });

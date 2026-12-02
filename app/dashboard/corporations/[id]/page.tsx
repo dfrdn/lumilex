@@ -17,6 +17,7 @@ import {
 } from '@/lib/queries/corporations';
 import CorporationDetail from '@/components/detail/CorporationDetail';
 import { entityTitle } from '@/lib/page-metadata';
+import AppExtensions from '@/components/apps/AppExtensions';
 
 export const dynamic = 'force-dynamic';
 
@@ -58,22 +59,25 @@ export default async function CorporationDetailPage({
   ]);
 
   return (
-    <CorporationDetail
-      corporation={corporation}
-      people={people}
-      files={files}
-      meetings={meetings}
-      resolutions={resolutions}
-      templates={templates}
-      deliverables={deliverables}
-      matterNames={matterNames}
-      clientNames={clientNames}
-      activity={activity}
-      role={role}
-      initialTab={tab}
-      calendar={statusContext.calendar}
-      openRequestMatterIds={statusContext.openRequestMatterIds}
-      team={team}
-    />
+    <>
+      <CorporationDetail
+        corporation={corporation}
+        people={people}
+        files={files}
+        meetings={meetings}
+        resolutions={resolutions}
+        templates={templates}
+        deliverables={deliverables}
+        matterNames={matterNames}
+        clientNames={clientNames}
+        activity={activity}
+        role={role}
+        initialTab={tab}
+        calendar={statusContext.calendar}
+        openRequestMatterIds={statusContext.openRequestMatterIds}
+        team={team}
+      />
+      <AppExtensions firmId={session.firmId} location="subject:corporation" recordId={corporation.id} />
+    </>
   );
 }

@@ -4,6 +4,7 @@ import { getSupabaseServerAuthClient } from '@/lib/supabase-server';
 import { rowToCorporationPerson } from '@/lib/corporation-row';
 import { logAudit, getClientIP } from '@/lib/audit';
 import { duplicatePersonMessage } from '@/lib/corporations/person-duplicate';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 const PATCH_COLUMNS: Record<string, string> = {
   role: 'role',
@@ -39,6 +40,8 @@ interface Ctx {
 export async function PATCH(req: Request, { params }: Ctx) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
 
   const { id, personId } = await params;
   const body = await req.json().catch(() => null);
@@ -84,6 +87,8 @@ export async function PATCH(req: Request, { params }: Ctx) {
 export async function DELETE(req: Request, { params }: Ctx) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
   const { id, personId } = await params;
   const supabase = await getSupabaseServerAuthClient();
   const { data: deleted } = await supabase

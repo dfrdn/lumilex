@@ -1,8 +1,9 @@
 /**
  * Simple in-memory rate limiter.
- * Tracks request counts per key (e.g., IP or email) within a sliding window.
- * Not shared across serverless instances — for distributed rate limiting,
- * use Redis or Supabase-backed storage.
+ * Tracks request counts per key (e.g., IP or email) within a fixed window.
+ * Not shared across serverless instances: each process counts its own. Once
+ * the firm is known, a limit that must hold across instances is spent in the
+ * firm's ledger with `consumeSharedLimit` (lib/rate-limit-shared.ts).
  */
 
 interface RateLimitEntry {
@@ -20,14 +21,14 @@ setInterval(() => {
   }
 }, 5 * 60 * 1000);
 
-interface RateLimitOptions {
+export interface RateLimitOptions {
   /** Maximum requests allowed in the window */
   limit: number;
   /** Window duration in seconds */
   windowSeconds: number;
 }
 
-interface RateLimitResult {
+export interface RateLimitResult {
   allowed: boolean;
   remaining: number;
   resetAt: number;

@@ -10,6 +10,7 @@ export default defineConfig({
       'lib/**/*.{test,spec}.{ts,tsx}',
       'app/**/*.{test,spec}.{ts,tsx}',
       'components/**/*.{test,spec}.{ts,tsx}',
+      'examples/**/*.{test,spec}.ts',
     ],
     exclude: ['node_modules', '.next', '.claude'],
   },

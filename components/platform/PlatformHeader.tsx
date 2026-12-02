@@ -7,6 +7,7 @@ import { signOut } from '@/lib/supabase-browser';
 
 const NAV = [
   { href: '/platform', label: 'Firms' },
+  { href: '/platform/apps', label: 'Apps' },
   { href: '/platform/operators', label: 'Operators' },
 ];
 

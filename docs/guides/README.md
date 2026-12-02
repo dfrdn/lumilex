@@ -1,6 +1,6 @@
 # Lumilex User Guides
 
-**Lumilex** is your firm's practice-management system — the single place where the firm's matters, court deadlines, document drafting and review, time records, billing, client portal, chat, and liaison errands live. It is the system of record: if it isn't in Lumilex, it didn't happen. Everything renders in Philippine time and pesos, and a lot of it happens automatically — AI matter briefs, document analysis, court-mail triage, deadline reminders — which is exactly why these guides exist: so you know what the system does for you and what it expects from you.
+**Lumilex** is your firm's practice-management system — the single place where the firm's matters, court deadlines, document drafting and review, time records, billing, client portal, chat, and liaison errands live. It is the system of record: if it isn't in Lumilex, it didn't happen. Everything renders in Philippine time and pesos, and a lot of it happens automatically — deadline reminders, the morning briefer, matter health scores, company and trademark status, and, where your firm has installed them, AI matter briefs and document analysis — which is why these guides exist: so you know what the system does for you and what it expects from you.
 
 ## The guides
 
@@ -20,7 +20,7 @@ Three tiers per role, for three different moments:
 
 Partner-only material is inside the lawyer guide, clearly marked; chief-only material is inside the liaison guide.
 
-> **A note on optional features.** Lumilex serves more than one firm, and some capabilities are enabled per firm — the client portal, push notifications, SharePoint filing, Word-to-PDF conversion, and the issuances library. **Every AI feature is additionally off by default**, each behind its own switch: document analysis, Knowledge search, the assistant, the Drafting Studio, Affidavit Review, Red Team, and the AI answers clients get in the portal. These guides describe the full system; a firm that doesn't have one of those simply won't see it. See [The Basics](common.md) for the same note in context.
+> **A note on apps.** Everything in Lumilex is an app, listed on the **Apps** page with what each one uses and what it sends outside the firm. The system apps are always on. The practice areas (Liaison, Cases, Corporate Secretary, Trademarks, Prospects & proposals, the Library) come installed and can be removed. The rest — the client portal, push notifications, SharePoint, Word to PDF, Issuances, the Developer API, Connected apps — are installed only when a partner approves them (an admin can ask; in a firm with no active partner, a lawyer approves). **Every AI feature is off until it is installed**: Document analysis (with Affidavit Review), Search, the Assistant, the Drafting Studio, Red Team, Issuances and Portal chat. These guides describe the full system; a firm that doesn't have an app simply won't see its pages. See [The Basics](common.md) for the same note in context.
 
 Every document is also rendered as a print-ready PDF in [pdf/](pdf/README.md) — guides for reading, one-page cheatsheets for printing, decks with speaker notes inlined. The Markdown stays the source of truth; regenerate PDFs after editing (instructions in that folder).
 
@@ -47,7 +47,9 @@ The most useful part of these guides is how features feed each other. Six end-to
 | Matters, deliverables, hearings, filings | ✓ | ✓ | ○ | ○ | | |
 | DTR (time logging) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Leave / reimbursements / feedback | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Chat, notifications, search | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Chat, notifications | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Apps page (what is installed, what it sends out) | ○ | ✓ | ○ | ✓ | ○ | ○ |
+| Suggestions from connected apps | ✓ | ✓ | ○ | ○ | | |
 | Drafting Studio, Affidavit Review, Red Team, Document Generator | ✓ | ✓ | ○ | ○ | | |
 | Search, Library & Jurisprudence | ✓ | ✓ | ✓ | ✓ | | |
 | Cases, Trademarks & Corporations | ✓ | ✓ | ○ | ○ | | |
@@ -64,7 +66,7 @@ The most useful part of these guides is how features feed each other. Six end-to
 | Liaison schedule (read-only) | | ✓ | ✓ | ✓ | | ✓ |
 | Client portal | *clients only* | | | | | |
 
-\* Any partner can review billing bundles; only the managing partner approves them. A `super_user` role exists as a developer escape hatch that passes every check — see the [admin guide](admin.md).
+\* Any partner can review billing bundles; only the managing partner approves them. On the Apps page a partner installs apps and an admin asks a partner to; both can remove one; a lawyer installs only in a firm with no active partner. A `super_user` role exists as a developer escape hatch that passes every role check but never stands in for a named person — it can't approve a billing bundle as the managing partner or approve an app — see the [admin guide](admin.md).
 
 ## Screenshots
 
@@ -78,4 +80,4 @@ Incremental updates are right for a feature. After a large refactor or redesign,
 
 ---
 
-_Last verified against commit `e3ebe1c` on 2026-07-21._
+_Last verified against commit `3e5117a9` on 2026-12-03._

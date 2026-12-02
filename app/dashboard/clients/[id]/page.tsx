@@ -2,6 +2,7 @@ import { getSession } from '@/lib/session';
 import { redirect } from 'next/navigation';
 import ClientDetail from '@/components/detail/ClientDetail';
 import { entityTitle } from '@/lib/page-metadata';
+import AppExtensions from '@/components/apps/AppExtensions';
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -19,6 +20,9 @@ export default async function ClientDetailPage({
   const { id } = await params;
 
   return (
-    <ClientDetail id={id} />
+    <>
+      <ClientDetail id={id} />
+      <AppExtensions firmId={session.firmId} location="client" recordId={id} />
+    </>
   );
 }

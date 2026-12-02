@@ -5,6 +5,7 @@ import { filingCalendarRedateSchema, validateBody } from '@/lib/validation';
 import { redateOpenFilings } from '@/lib/corporations/redate';
 import { CALENDAR_EDITOR_ROLES } from '@/lib/corporations/filing-calendar';
 import { logAudit, getClientIP } from '@/lib/audit';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 /**
  * POST /api/corporation-calendar/redate — move every open AFS or ITR filing
@@ -13,6 +14,8 @@ import { logAudit, getClientIP } from '@/lib/audit';
 export async function POST(req: Request) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
   const role = session.user.role ?? '';
   if (!CALENDAR_EDITOR_ROLES.includes(role)) {
     return NextResponse.json({ error: 'Your role can view the filing calendar but not change it.' }, { status: 403 });

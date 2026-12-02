@@ -2,7 +2,7 @@ import {
   BarChart3, Home, Clock, CalendarDays, Mail, Calendar, Scale, CheckSquare, Handshake, Gavel, FolderOpen,
   FolderKanban, Users, Send, Inbox, UserPlus, Users2, MessageSquare, FileCheck, Briefcase, ClipboardCheck,
   Stamp, Building2, Eye, Search, Scroll, Library, PenTool, ScanSearch, Swords, Wallet, FileSignature,
-  Landmark, FileText, FileInput, ListChecks, Paperclip, LayoutGrid,
+  Landmark, FileText, FileInput, ListChecks, Paperclip, LayoutGrid, Lightbulb,
 } from 'lucide-react';
 import type { UserRole } from '@/lib/queries/team';
 import { addDays, manilaToday } from '@/lib/dates';
@@ -11,7 +11,8 @@ import { FINANCE_PAGES, FINANCE_SECTIONS } from './finance-pages';
 import { LIAISON_PAGES, LIAISON_SECTIONS } from './liaison-pages';
 import { canOpen } from './access';
 import { featuresVisible, type FeatureFlags } from '@/lib/firm/feature-shape';
-import { settingsEntry } from './settings-entry';
+import { appsEntry, settingsEntry } from './settings-entry';
+import { pageFeatures } from '@/lib/apps/registry';
 import type { NavArea, NavPage, NavSection } from './types';
 
 export type { NavArea, NavPage, NavSection } from './types';
@@ -33,6 +34,8 @@ const PARTNER: readonly UserRole[] = ['partner', 'super_user'];
 const BASE = '2026-08-22';
 /** More, the All tools page that lists every page a role can open. */
 const MORE_PAGE = '2026-11-23';
+/** Suggestions from connected apps' agents (RFC 0001, I). */
+const SUGGESTIONS_PAGE = '2026-12-06';
 
 /*
  * The dashboard sidebar is a neutral default, grouped by purpose: the day
@@ -66,6 +69,9 @@ const DASHBOARD_PAGES: NavPage[] = [
   { section: 'today', label: 'Calendar', icon: Calendar, href: '/dashboard/calendar', addedOn: BASE,
     description: "Everyone's hearings, meetings, deadlines and leaves on one calendar. Tabs: Hearings, Meetings.",
     keywords: ['schedule', 'agenda', 'firm calendar'] },
+  { section: 'today', label: 'Suggestions', icon: Lightbulb, href: '/dashboard/suggestions', addedOn: SUGGESTIONS_PAGE,
+    description: 'Tasks and deadlines an outside app suggests for your matters. Nothing happens until you accept one, and accepting acts as you.',
+    keywords: ['agent', 'proposal', 'connected app', 'accept', 'dismiss'] },
   { section: 'today', sidebar: false, label: 'Tasks', icon: CheckSquare, href: '/dashboard/tasks', addedOn: BASE,
     description: 'Every open task.', keywords: ['to do'] },
   { section: 'today', sidebar: false, label: 'Meetings', icon: Handshake, href: '/dashboard/calendar?tab=meetings', addedOn: BASE,
@@ -113,26 +119,25 @@ const DASHBOARD_PAGES: NavPage[] = [
     description: 'Filing pipeline, Office Actions, and the DAU and renewal cadence.',
     keywords: ['ipophl', 'mark', 'dau', 'renewal', 'ip'] },
 
-  { section: 'draft', label: 'Drafting Studio', icon: PenTool, href: '/dashboard/drafting', addedOn: BASE, features: ['drafting'],
+  { section: 'draft', label: 'Drafting Studio', icon: PenTool, href: '/dashboard/drafting', addedOn: BASE,
     description: "Draft a pleading, letter or contract from the matter's record and the firm's past work, or fill a template.",
     keywords: ['draft', 'generate', 'template', 'ai', 'write'] },
   { section: 'draft', label: 'Library', icon: Library, href: '/dashboard/library', matchPrefix: true, addedOn: BASE,
     description: 'The firm handbook (guides, policies, references, announcements) and the Rules of Court.',
     keywords: ['handbook', 'policy', 'guide', 'wiki', 'knowledge base', 'rules of court'] },
-  { section: 'draft', label: 'Search', icon: Search, href: '/dashboard/search', addedOn: BASE, features: ['ai_search'],
+  { section: 'draft', label: 'Search', icon: Search, href: '/dashboard/search', addedOn: BASE,
     description: 'Find anything the firm has filed, received or written by describing it.',
     keywords: ['semantic', 'knowledge', 'precedent'] },
   { section: 'draft', sidebar: false, label: 'Affidavit Review', icon: ScanSearch, href: '/dashboard/affidavit-review', matchPrefix: true, addedOn: BASE,
-    features: ['ai_analysis'],
     description: "Check a judicial affidavit's questions for objectionable form or substance, ours before filing or theirs before trial.",
     keywords: ['judicial affidavit', 'objection', 'evidence'] },
-  { section: 'draft', sidebar: false, label: 'Red Team', icon: Swords, href: '/dashboard/red-team', matchPrefix: true, addedOn: BASE, features: ['red_team'],
+  { section: 'draft', sidebar: false, label: 'Red Team', icon: Swords, href: '/dashboard/red-team', matchPrefix: true, addedOn: BASE,
     description: 'Argue against our own pleading before opposing counsel does, and check every case we cite holds what we say.',
     keywords: ['stress test', 'pleading', 'citation check', 'opposing'] },
   { section: 'draft', sidebar: false, label: 'Documents', icon: FileInput, href: '/dashboard/documents', addedOn: BASE,
     description: "Fill one of the firm's document templates from a matter.",
     keywords: ['template', 'generate', 'docx'] },
-  { section: 'draft', label: 'Issuances', icon: Scroll, href: '/dashboard/issuances', addedOn: BASE, features: ['issuances'],
+  { section: 'draft', label: 'Issuances', icon: Scroll, href: '/dashboard/issuances', addedOn: BASE,
     description: 'New circulars and issuances from courts and agencies that bear on the practice.',
     keywords: ['circular', 'regulation', 'memorandum circular'] },
 
@@ -146,6 +151,7 @@ const DASHBOARD_PAGES: NavPage[] = [
     description: 'Every page you can open, with what each one is for.',
     keywords: ['more', 'pages', 'tools', 'directory'] },
   settingsEntry('me', '/dashboard/settings'),
+  appsEntry('me', '/dashboard/apps'),
 
   { section: 'partner', subsection: 'oversight', label: 'Partner Overview', icon: BarChart3, href: '/dashboard/partner', addedOn: BASE,
     description: 'The firm at a glance for partners: workload, deadlines and billing across every matter.' },
@@ -182,15 +188,21 @@ const DASHBOARD_PAGES: NavPage[] = [
     keywords: ['deadline', 'reglementary period'] },
 ];
 
+/**
+ * A page's feature gate is its app's switch (lib/apps/registry.ts), never a
+ * field written on the page: an app is switched on or off as a whole.
+ */
+const gated = (pages: NavPage[]): NavPage[] => pages.map((p) => ({ ...p, features: pageFeatures(p.href) }));
+
 export const NAV_AREAS: Record<NavArea, { sections: NavSection[]; pages: NavPage[] }> = {
-  dashboard: { sections: DASHBOARD_SECTIONS, pages: DASHBOARD_PAGES },
-  admin: { sections: ADMIN_SECTIONS, pages: ADMIN_PAGES },
-  finance: { sections: FINANCE_SECTIONS, pages: FINANCE_PAGES },
-  liaison: { sections: LIAISON_SECTIONS, pages: LIAISON_PAGES },
+  dashboard: { sections: DASHBOARD_SECTIONS, pages: gated(DASHBOARD_PAGES) },
+  admin: { sections: ADMIN_SECTIONS, pages: gated(ADMIN_PAGES) },
+  finance: { sections: FINANCE_SECTIONS, pages: gated(FINANCE_PAGES) },
+  liaison: { sections: LIAISON_SECTIONS, pages: gated(LIAISON_PAGES) },
 };
 
 /** Every page in every area (Chat appears in all four). */
-export const ALL_PAGES: NavPage[] = [...DASHBOARD_PAGES, ...ADMIN_PAGES, ...FINANCE_PAGES, ...LIAISON_PAGES];
+export const ALL_PAGES: NavPage[] = Object.values(NAV_AREAS).flatMap((a) => a.pages);
 
 /** The sidebar a path is shown under. */
 export function areaForPath(pathname: string): NavArea {

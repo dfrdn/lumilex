@@ -9,6 +9,7 @@ import {
 import { generateMinutesDocx } from '@/lib/docx/resolution-generator';
 import { GraphNotConfiguredError } from '@/lib/microsoft-graph';
 import { CORPORATION_SELECT } from '@/lib/corporations/matter-links';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 interface Ctx {
   params: Promise<{ id: string; meetingId: string }>;
@@ -17,6 +18,8 @@ interface Ctx {
 export async function POST(_req: Request, { params }: Ctx) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
 
   const { id, meetingId } = await params;
   const supabase = getServiceDbForFirm(session.firmId);

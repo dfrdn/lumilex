@@ -1,0 +1,37 @@
+name: New code
+description: Propose a code or statute for the Library — the Civil Code, the Revised Penal Code, and so on.
+title: "New code: "
+labels: [content, law]
+body:
+  - type: input
+    id: code
+    attributes:
+      label: Which code?
+      placeholder: Family Code of the Philippines (Executive Order No. 209)
+    validations:
+      required: true
+  - type: input
+    id: unit
+    attributes:
+      label: Is it written in articles or sections?
+      placeholder: Articles
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: Where is the signed copy or official edition?
+      description: The text Lumilex carries is taken from the signed copy or an official consolidated edition, never from a website's HTML alone. Link the copy, and say whether it carries each provision's amendments.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Who would use it, and for what?
+  - type: checkboxes
+    id: not-html
+    attributes:
+      label: Source
+      options:
+        - label: Not from a website's HTML alone — the copy linked above is the signed law or an official edition.
+          required: true

@@ -3,6 +3,7 @@ import { getSession } from '@/lib/session';
 import CaseDetail from '@/components/detail/CaseDetail';
 import { getCaseById } from '@/lib/queries/cases';
 import { entityTitle } from '@/lib/page-metadata';
+import AppExtensions from '@/components/apps/AppExtensions';
 import { CASE_EDITORS } from '@/lib/cases/api';
 
 export const revalidate = 0;
@@ -21,6 +22,9 @@ export default async function CaseDetailPage({ params }: { params: Promise<{ id:
   if (!data) notFound();
 
   return (
-    <CaseDetail initial={data} canEdit={CASE_EDITORS.includes(session.user.role ?? '')} />
+    <>
+      <CaseDetail initial={data} canEdit={CASE_EDITORS.includes(session.user.role ?? '')} />
+      <AppExtensions firmId={session.firmId} location="subject:case" recordId={id} />
+    </>
   );
 }

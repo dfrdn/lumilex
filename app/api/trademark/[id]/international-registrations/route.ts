@@ -6,6 +6,7 @@ import { validateBody, internationalRegistrationCreateSchema } from '@/lib/valid
 import { logAudit, getClientIP } from '@/lib/audit';
 import { manilaToday } from '@/lib/dates';
 import { basicMarkProblem, designationCountries, insertDesignations, loadRegistrations } from '@/lib/trademarks/international';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 /** GET /api/trademark/[id]/international-registrations — the mark's IRs with their designated countries. */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -13,6 +14,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'trademarks');
+  if (notInstalled) return notInstalled;
   const { id } = await params;
   const supabase = await getSupabaseServerAuthClient();
   return NextResponse.json({ registrations: await loadRegistrations(supabase, id) });
@@ -28,6 +31,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'trademarks');
+  if (notInstalled) return notInstalled;
   const validation = await validateBody(req, internationalRegistrationCreateSchema);
   if (!validation.success) return validation.response;
   const body = validation.data;

@@ -54,6 +54,15 @@ describe('settings hubs', () => {
     expect(hrefs('firm', 'super_user', NONE)).not.toContain('/admin/integrations');
   });
 
+  it('leave out the setup of a practice area the firm removed', () => {
+    const noTrademarks = { ...ALL, trademarks: false };
+    expect(hrefs('firm', 'super_user', ALL)).toContain('/dashboard/trademarks/report-wording');
+    expect(hrefs('firm', 'super_user', NONE)).not.toContain('/dashboard/trademarks/report-wording');
+    expect(hrefs('firm', 'super_user', noTrademarks)).not.toContain('/dashboard/trademarks/report-wording');
+    expect(hrefs('finance', 'super_user', ALL)).toContain('/finance/transportation-tariff');
+    expect(hrefs('finance', 'super_user', { ...ALL, liaison: false })).not.toContain('/finance/transportation-tariff');
+  });
+
   it('cover every setup page the sidebars no longer link', () => {
     const covered = new Set([...hubHrefs('firm'), ...hubHrefs('finance')]);
     const setup = [

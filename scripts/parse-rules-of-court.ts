@@ -1,7 +1,7 @@
 /**
  * Extract the Rules of Court from the Supreme Court's publications into
- * data/rules-of-court/sections.json, which scripts/import-rules-of-court.ts
- * loads into the database. Run locally; the PDFs are not committed.
+ * data/rules-of-court/sections.json, which `npm run content:import` loads
+ * into each firm. Run locally; the PDFs are not committed.
  *
  *   npx tsx scripts/parse-rules-of-court.ts \
  *     --civil ~/Downloads/2019-rules-of-civil-procedure.pdf \
@@ -11,6 +11,7 @@
  */
 import { readFileSync, writeFileSync } from 'fs';
 import { extractPdfText } from '@/lib/ai/pdf-text';
+import { RULES_OF_COURT_FORMAT } from '@/lib/content/schema/rules-of-court';
 import { parseEvidenceFromComparative, parseRules, numberingGaps, type ParsedSection, type RuleHeader } from '@/lib/rules/parse-rules-of-court';
 
 const LAWPHIL_EVIDENCE = 'https://lawphil.net/courts/rules/am_19-08-15-sc_2019.html';
@@ -59,7 +60,11 @@ async function main() {
   const evidenceRules = parseRules('evidence', lawphilText).rules;
   const evidenceSections = parseEvidenceFromComparative(await pdfText(evidencePath), lawphilText);
 
-  const out: { rules: RuleHeader[]; sections: ParsedSection[] } = {
+  const previous = JSON.parse(readFileSync(OUT, 'utf8')) as { app: unknown };
+  const out: { $schema: string; format: string; app: unknown; rules: RuleHeader[]; sections: ParsedSection[] } = {
+    $schema: '../../public/schemas/rules-of-court.v1.json',
+    format: RULES_OF_COURT_FORMAT,
+    app: previous.app,
     rules: [...civil.rules, ...criminal.rules, ...evidenceRules],
     sections: [...civil.sections, ...criminal.sections, ...evidenceSections],
   };
@@ -69,7 +74,7 @@ async function main() {
     console.log(`${name}: ${new Set(secs.map((s) => s.rule)).size} rules, ${secs.length} sections, ${gaps.length} numbering gaps, ${empty} empty`);
     for (const g of gaps) console.log('  gap:', g);
   }
-  writeFileSync(OUT, JSON.stringify(out, null, 1));
+  writeFileSync(OUT, `${JSON.stringify(out, null, 1)}\n`);
   console.log(`wrote ${OUT}: ${out.rules.length} rules, ${out.sections.length} sections`);
 }
 

@@ -5,6 +5,7 @@ import { rowToTrademarkFile } from '@/lib/trademark-row';
 import { logAudit, getClientIP } from '@/lib/audit';
 import { validateBody, trademarkFileTagSchema } from '@/lib/validation';
 import { ROUND_STEPS } from '@/lib/trademarks/file-steps';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 /**
  * Files a paper under a timeline step (and, for an Office Action step, the
@@ -15,6 +16,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'trademarks');
+  if (notInstalled) return notInstalled;
 
   const validation = await validateBody(req, trademarkFileTagSchema);
   if (!validation.success) return validation.response;

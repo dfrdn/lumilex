@@ -5,6 +5,7 @@ import { rowToCorporation, rowToCorporationPerson, rowToShareClass, rowToAffilia
 import { fillSecGis } from '@/lib/xlsx/sec-gis';
 import { logAudit, getClientIP } from '@/lib/audit';
 import { CORPORATION_SELECT } from '@/lib/corporations/matter-links';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 /**
  * GET /api/corporation/[id]/gis?year=YYYY
@@ -17,6 +18,8 @@ import { CORPORATION_SELECT } from '@/lib/corporations/matter-links';
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
 
   const { id } = await params;
   const url = new URL(req.url);

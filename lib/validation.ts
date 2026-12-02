@@ -9,6 +9,9 @@ import { EXTENSION_PURPOSE_KEYS, EXTENSION_REASON_KEYS, type ExtensionPurpose, t
 import { DELIVERABLE_ACTIONS } from '@/lib/trademarks/deliverables';
 import type { TrademarkFileStep } from '@/types/notion';
 import { savedLayoutSchema } from '@/lib/dashboard-widgets';
+import { internalAppSpecSchema } from '@/lib/apps/internal';
+import { PANEL_LOCATIONS } from '@/lib/apps/panels';
+import { DEFAULT_KEY_DAYS, MAX_KEY_DAYS } from '@/lib/api/keys-rule';
 
 // ── Reusable schemas ────────────────────────────────────────────
 
@@ -775,3 +778,126 @@ export const knowledgeSearchSchema = z.object({
   type: z.string().max(100).nullish(),
   limit: z.number().int().min(1).max(50).nullish(),
 });
+
+// ── Apps ────────────────────────────────────────────────────────
+
+const consentHashField = z.string().regex(/^sha256:[0-9a-f]{64}$/, 'not a consent hash');
+
+/** Install, approve, re-consent, grant a disclosure: the hash of the document the person read. */
+export const appConsentSchema = z.object({ consentHash: consentHashField });
+
+export const appRequestSchema = z.object({
+  consentHash: consentHashField,
+  note: z.string().max(500).optional(),
+});
+
+export const appDeclineSchema = z.object({ note: z.string().max(500).optional() });
+
+export const appUninstallSchema = z.object({ confirm: z.literal(true) });
+
+export const appBlockSchema = z.object({ reason: z.string().trim().min(1).max(200) });
+
+// ── Catalogs (RFC 0001 phase 3) ────────────────────────────────
+
+/** Installing from a catalog: a content pack posts back the hash of what was read; a connected app needs nothing. */
+export const catalogInstallSchema = z.object({ consentHash: consentHashField.optional() }).strict();
+
+const catalogKeyField = z.object({
+  kid: z.string().trim().min(1).max(64).regex(/^[A-Za-z0-9._-]+$/, 'letters, digits, dot, dash or underscore'),
+  ed25519_spki_b64: z.string().trim().min(40).max(200),
+}).strict();
+
+/** A catalog the operator trusts: where it is, and the keys it may be signed with. */
+const catalogKeysField = z.array(catalogKeyField).min(1).max(5)
+  .refine((keys) => new Set(keys.map((k) => k.kid)).size === keys.length, 'each key needs its own kid');
+
+export const platformCatalogCreateSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  url: z.string().trim().max(500).regex(/^https:\/\/[^\s<>"]+$/, 'an https:// address'),
+  publicKeys: catalogKeysField,
+}).strict();
+
+export const platformCatalogDeleteSchema = z.object({ id: z.string().uuid() }).strict();
+
+export const platformCatalogPatchSchema = z.object({
+  enabled: z.boolean().optional(),
+  /** Fetch it now rather than waiting for the daily run. */
+  refresh: z.literal(true).optional(),
+  /** Every key it may be signed with, replacing the pinned set: how a rotation is followed. */
+  publicKeys: catalogKeysField.optional(),
+}).strict().refine((b) => b.enabled !== undefined || b.refresh === true || b.publicKeys !== undefined, 'nothing to change');
+
+export const platformSettingsSchema = z.object({
+  manifestUrlInstalls: z.boolean().optional(),
+  autoSuspendRevoked: z.boolean().optional(),
+}).strict().refine((b) => b.manifestUrlInstalls !== undefined || b.autoSuspendRevoked !== undefined, 'nothing to change');
+
+// ── Internal apps and API keys ─────────────────────────────────
+
+/** A new internal app: what it is (lib/apps/internal.ts checks it further) and the hash of the document shown. */
+export const internalAppCreateSchema = internalAppSpecSchema.extend({ consentHash: consentHashField, note: z.string().max(500).optional() });
+
+/** Change what an internal app may do. Widening needs the hash of the new document; narrowing does not. */
+export const internalAppPatchSchema = z.object({
+  scopes: internalAppSpecSchema.shape.scopes.optional(),
+  // Unwrapped: zod 4 applies an inner .default([]) even under .optional(), and
+  // a field left out must leave the approved hosts and events as they are.
+  webhookHosts: internalAppSpecSchema.shape.webhookHosts.unwrap().optional(),
+  eventTypes: internalAppSpecSchema.shape.eventTypes.unwrap().optional(),
+  consentHash: consentHashField.optional(),
+}).refine((b) => b.scopes !== undefined || b.webhookHosts !== undefined || b.eventTypes !== undefined, 'Change something');
+
+export const apiKeyCreateSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  expiresInDays: z.number().int().min(1).max(MAX_KEY_DAYS).default(DEFAULT_KEY_DAYS),
+  scopes: z.array(z.string().max(40)).min(1).max(30).optional(),
+  /** A key this one replaces: revoked now, or kept for a day when `overlap`. */
+  replaces: uuidSchema.optional(),
+  overlap: z.boolean().optional(),
+});
+
+/** A webhook endpoint for one of the firm's own apps, made on its page. */
+export const webhookEndpointCreateSchema = z.object({
+  url: z.string().trim().min(1).max(2000),
+  events: z.array(z.string().max(64)).min(1).max(32),
+  description: z.string().trim().max(200).optional(),
+});
+
+export const webhookEndpointPatchSchema = z.object({
+  url: z.string().trim().min(1).max(2000).optional(),
+  events: z.array(z.string().max(64)).min(1).max(32).optional(),
+  description: z.string().trim().max(200).optional(),
+  active: z.boolean().optional(),
+}).refine((b) => Object.keys(b).length > 0, 'Nothing to change');
+
+export const webhookRotateSchema = z.object({ overlap: z.boolean().default(true) });
+
+/**
+ * The authorize page's form (app/oauth/authorize): the authorization request
+ * it was rendered for, the consent hash and manifest digest it showed, and
+ * the person's answer. Posted as a form, so the browser follows the 303 to the
+ * app itself.
+ */
+export const oauthAuthorizeFormSchema = z.object({
+  query: z.string().min(1).max(8000),
+  decision: z.enum(['allow', 'deny']),
+  consent_hash: consentHashField.optional(),
+  manifest_sha256: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+  agree: z.literal('on').optional(),
+  note: z.string().max(500).optional(),
+});
+
+/** The in-product manifest validator. */
+export const manifestCheckSchema = z.object({
+  url: z.string().url().max(2000).optional(),
+  manifest: z.unknown().optional(),
+  manifestUrl: z.string().url().max(2000).optional(),
+}).refine((b) => b.url !== undefined || (b.manifest !== undefined && b.manifestUrl !== undefined), 'Give a manifest address, or a manifest and the address it will be served from');
+
+/** POST /api/apps/installations/[id]/context: a context for one record a panel or action sits beside. */
+export const appContextSchema = z.object({
+  location: z.enum(PANEL_LOCATIONS),
+  recordId: z.string().min(1).max(200),
+  purpose: z.enum(['panel', 'action']),
+  placementId: z.string().min(1).max(40),
+}).strict();

@@ -1,0 +1,40 @@
+{
+  "$schema": "../../public/schemas/rule-set.v1.json",
+  "format": "lumilex.rule-set/1",
+  "id": "tax_adverse_decision",
+  "version": "1",
+  "name": "Receipt of Adverse CIR Decision",
+  "triggerEventLabel": "Date of receipt of adverse decision or inaction by CIR",
+  "applicableMatterTypes": [
+    "Tax"
+  ],
+  "sources": [
+    {
+      "instrument": "Republic Act No. 1125",
+      "title": "An Act Creating the Court of Tax Appeals"
+    },
+    {
+      "instrument": "A.M. No. 05-11-07-CTA",
+      "title": "Revised Rules of the Court of Tax Appeals"
+    }
+  ],
+  "contributors": [
+    {
+      "name": "Lumilex maintainers"
+    }
+  ],
+  "checkedBy": [],
+  "carriedOverFrom": "RULE_SETS constants",
+  "deadlines": [
+    {
+      "id": "tax_petition_review",
+      "label": "File Petition for Review (CTA)",
+      "legalBasis": "RA 1125, Sec. 11; CTA Rules, Rule 4, Sec. 3",
+      "daysFromTrigger": 30,
+      "calendarType": "calendar",
+      "entityType": "deliverable",
+      "isReglementary": true,
+      "notes": "30 days from receipt of decision or expiry of 180-day period of inaction."
+    }
+  ]
+}

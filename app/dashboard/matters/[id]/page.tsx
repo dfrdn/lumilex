@@ -3,6 +3,7 @@ import { getSession } from '@/lib/session';
 import { redirect } from 'next/navigation';
 import MatterDetail from '@/components/detail/MatterDetail';
 import { entityTitle } from '@/lib/page-metadata';
+import AppExtensions from '@/components/apps/AppExtensions';
 
 export async function generateMetadata({
   params,
@@ -24,6 +25,9 @@ export default async function MatterDetailPage({
   const { id } = await params;
 
   return (
-    <MatterDetail id={id} />
+    <>
+      <MatterDetail id={id} />
+      <AppExtensions firmId={session.firmId} location="matter" recordId={id} />
+    </>
   );
 }

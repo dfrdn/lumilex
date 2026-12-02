@@ -1,10 +1,15 @@
 import './load-env';
 import './probe-websocket';
 import { probeFetch } from './probe-fetch';
+import { nameWithSettings, readInstanceSettings, restoreInstanceSettings } from './probe-settings';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createServerClient } from '@supabase/ssr';
 import { mintId } from '../lib/ids';
-import { FEATURE_KEYS } from '../lib/firm/feature-shape';
+import { generateKeyPairSync } from 'node:crypto';
+import { FEATURE_KEYS, PRACTICE_AREA_KEYS, isPracticeAreaKey } from '../lib/firm/feature-shape';
+import { appsOnFeature } from '../lib/apps/install-unit';
+import { parseProvisionConfig } from '../lib/provisioning/config';
+import { provisionFirm } from '../lib/provisioning/provision';
 
 /**
  * Platform-operator boundary probe.
@@ -79,6 +84,8 @@ const EMAILS = {
   operator: `${EMAIL_PREFIX}operator@lumilex.test`,
   disabled: `${EMAIL_PREFIX}disabled@lumilex.test`,
   dual: `${EMAIL_PREFIX}dual@lumilex.test`,
+  /** Firm A's partner: a complete firm has one, or any lawyer installs apps. */
+  partner: `${EMAIL_PREFIX}partner@lumilex.test`,
   /** The first admin of the firm the probe creates through the form. */
   createdAdmin: `${EMAIL_PREFIX}firmadmin@lumilex.test`,
   /** Added by the allow control on POST /api/platform/operators. */
@@ -107,6 +114,29 @@ const DOMAIN_A_EXTRA = 'extra.platform-probe-a.lumilex.test';
 const DOMAIN_A_ADDED = 'added.platform-probe-a.lumilex.test';
 const DOMAIN_A_DENIED = 'denied.platform-probe-a.lumilex.test';
 const DOMAIN_CREATED = 'platform-probe-c.lumilex.test';
+
+/**
+ * The app the block mutations name: a third-party id no firm has, so blocking
+ * it on this instance (it is global) touches nothing real, and teardown can
+ * delete its row by name.
+ */
+const BLOCK_APP = 'test.platform-probe.blocked-app';
+/** A connected app a catalog suspended in firm B: what the resume route acts on. */
+const RESUME_APP = 'test.platform-probe.suspended-app';
+
+/**
+ * The catalogs the catalog mutations name (RFC 0001 phase 3). Catalogs are
+ * global, so each is on a `.example` host no instance can fetch (the add
+ * control's immediate refresh is refused before any connection), and
+ * teardown deletes them by address. The fixture catalog is the one the deny
+ * attempts try to switch off and remove.
+ */
+const CATALOG_PREFIX = 'https://platform-probe-';
+const CATALOG_URL_FIXTURE = `${CATALOG_PREFIX}fixture.catalog.example/catalog.json`;
+const CATALOG_URL_DENIED = `${CATALOG_PREFIX}denied.catalog.example/catalog.json`;
+const CATALOG_URL_ADDED = `${CATALOG_PREFIX}added.catalog.example/catalog.json`;
+const CATALOG_KEY = generateKeyPairSync('ed25519').publicKey.export({ format: 'der', type: 'spki' }).toString('base64');
+const CATALOG_KEY_2 = generateKeyPairSync('ed25519').publicKey.export({ format: 'der', type: 'spki' }).toString('base64');
 
 const service = createClient(URL_, SERVICE_KEY, {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -176,7 +206,21 @@ async function addTeamMember(
  * domain, no invoice settings). The list's job on day one is to tell those two
  * apart, so the probe would rather find out here than in production.
  */
+async function provisionCatalogFixtures(): Promise<void> {
+  // The settings as they are go into the fixture's name before either is
+  // touched, so the next run's teardown can put them back if this one dies.
+  const { data, error } = await service.from('platform_catalogs').insert({
+    name: nameWithSettings('Platform Probe fixture catalog', await readInstanceSettings(service)), url: CATALOG_URL_FIXTURE,
+    public_keys: [{ kid: 'probe-1', ed25519_spki_b64: CATALOG_KEY }], added_by: crypto.randomUUID(),
+  }).select('id').single();
+  if (error) throw new Error(`catalog fixture failed: ${error.message}`);
+  fxIds.catalog = data.id as string;
+  // Both on, so a refused request that turned either off would show.
+  await service.from('platform_settings').upsert({ id: true, manifest_url_installs: true, auto_suspend_revoked: true }, { onConflict: 'id' });
+}
+
 async function provisionFixtures(): Promise<void> {
+  await provisionCatalogFixtures();
   const ids: string[] = [];
   for (const [i, slug] of [SLUG_A, SLUG_B].entries()) {
     const { data, error } = await service
@@ -215,6 +259,7 @@ async function provisionFixtures(): Promise<void> {
     invoice_prefix: 'PPA',
   });
   await addTeamMember(fx.A, EMAILS.superUser, 'super_user');
+  await addTeamMember(fx.A, EMAILS.partner, 'partner');
 
   // The person who is BOTH: firm A staff and a platform operator. Legal, and
   // the two identities must stay separate — see lib/platform/auth.ts.
@@ -242,6 +287,16 @@ async function provisionFixtures(): Promise<void> {
     active: false,
   });
 
+  // Firm B runs a connected app a catalog suspended. Firm B, because firm A's
+  // checks assert it has no installation at all.
+  const { data: suspendedRow, error: suspendedErr } = await service.from('app_installations').insert({
+    firm_id: fx.B, app_id: RESUME_APP, kind: 'connected', status: 'suspended', origin: 'provisioned',
+    app_version: '1.0.0', granted_disclosures: [], manifest: { name: 'Platform Probe Suspended App' },
+    suspended_reason: 'Platform probe catalog revoked version 1.0.0: probe',
+  }).select('id').single();
+  if (suspendedErr) throw new Error(`fixture insert into app_installations failed: ${suspendedErr.message}`);
+  fxIds.suspendedInstallation = suspendedRow.id as string;
+
   await insertOrThrow('platform_operators', {
     auth_user_id: dual.authUserId,
     email: EMAILS.dual,
@@ -260,6 +315,7 @@ async function provisionFixtures(): Promise<void> {
 // fails the run loudly rather than leaving a half-deleted tenant behind.
 const FIXTURE_TABLES = [
   'audit_log',
+  'notifications',
   'team',
   'firm_invoice_settings',
   'firm_integrations',
@@ -302,6 +358,13 @@ async function teardown(): Promise<void> {
     .eq('actor_type', 'operator')
     .like('performed_by_name', 'Platform Probe%');
   if (auditErr) throw new Error(`teardown of probe audit rows failed: ${auditErr.message}`);
+
+  const { error: policyErr } = await service.from('platform_app_policy').delete().in('app_id', [BLOCK_APP, RESUME_APP]);
+  if (policyErr) throw new Error(`teardown of platform_app_policy failed: ${policyErr.message}`);
+
+  await restoreInstanceSettings(service, CATALOG_URL_FIXTURE);
+  const { error: catalogErr } = await service.from('platform_catalogs').delete().like('url', `${CATALOG_PREFIX}%`);
+  if (catalogErr) throw new Error(`teardown of platform_catalogs failed: ${catalogErr.message}`);
 
   const { error: opErr } = await service
     .from('platform_operators')
@@ -573,10 +636,82 @@ const MUTATIONS: Mutation[] = [
     body: () => ({ domain: DOMAIN_A_EXTRA }),
   },
   {
-    label: 'turn a feature on for a firm',
+    label: 'entitle a firm to a feature',
     method: 'PATCH',
     path: () => `/api/platform/firms/${fx.A}/features`,
-    body: () => ({ key: 'portal', entitled: true, enabled: true }),
+    body: () => ({ key: 'portal', entitled: true }),
+  },
+  {
+    label: 'entitle a firm to Connected apps',
+    method: 'PATCH',
+    path: () => `/api/platform/firms/${fx.A}/features`,
+    body: () => ({ key: 'connected_apps', entitled: true }),
+  },
+  {
+    label: "set a firm's API limits",
+    method: 'PATCH',
+    path: () => `/api/platform/firms/${fx.A}`,
+    body: () => ({ section: 'apiLimits', apiLimits: { perKeyPerMinute: 7, perFirmPerMinute: 70, contentPerMinute: 7 } }),
+  },
+  {
+    label: "set a firm's suggestions ceiling",
+    method: 'PATCH',
+    path: () => `/api/platform/firms/${fx.A}`,
+    body: () => ({ section: 'agents', agents: { proposalsPerDay: 7 } }),
+  },
+  {
+    label: 'block an app on the instance',
+    method: 'PUT',
+    path: () => `/api/platform/apps/${BLOCK_APP}/block`,
+    body: () => ({ reason: 'Denied block' }),
+  },
+  {
+    label: 'unblock an app on the instance',
+    method: 'DELETE',
+    path: () => `/api/platform/apps/${BLOCK_APP}/block`,
+    body: () => ({}),
+  },
+  {
+    label: 'add a catalog',
+    method: 'POST',
+    path: () => '/api/platform/catalogs',
+    body: () => ({ name: 'Denied catalog', url: CATALOG_URL_DENIED, publicKeys: [{ kid: 'probe-1', ed25519_spki_b64: CATALOG_KEY }] }),
+  },
+  {
+    label: 'disable a catalog',
+    method: 'PATCH',
+    path: () => `/api/platform/catalogs/${fxIds.catalog}`,
+    body: () => ({ enabled: false }),
+  },
+  {
+    label: "change a catalog's keys",
+    method: 'PATCH',
+    path: () => `/api/platform/catalogs/${fxIds.catalog}`,
+    body: () => ({ publicKeys: [{ kid: 'probe-1', ed25519_spki_b64: CATALOG_KEY }, { kid: 'denied-2', ed25519_spki_b64: CATALOG_KEY_2 }] }),
+  },
+  {
+    label: 'remove a catalog',
+    method: 'DELETE',
+    path: () => '/api/platform/catalogs',
+    body: () => ({ id: fxIds.catalog }),
+  },
+  {
+    label: 'turn off manifest-URL installs',
+    method: 'PATCH',
+    path: () => '/api/platform/settings',
+    body: () => ({ manifestUrlInstalls: false }),
+  },
+  {
+    label: 'turn off auto-suspend',
+    method: 'PATCH',
+    path: () => '/api/platform/settings',
+    body: () => ({ autoSuspendRevoked: false }),
+  },
+  {
+    label: 'resume a suspended app in a firm',
+    method: 'POST',
+    path: () => `/api/platform/firms/${fx.B}/apps/${fxIds.suspendedInstallation}/resume`,
+    body: () => ({}),
   },
   {
     label: 'add a platform operator',
@@ -613,6 +748,12 @@ const MUTATION_EFFECT_CHECKS = [
   'no refused request touched a firm’s domains',
   'no refused request registered or enabled a feature',
   'no refused request added or reactivated an operator',
+  'no refused request blocked or unblocked an app',
+  "a firm's super_user cannot read the installations roster",
+  'no refused request set a firm’s API limits',
+  'no refused request trusted, switched off, re-keyed or removed a catalog, or changed the instance settings',
+  'no refused request resumed the suspended app',
+  'no refused request set a firm’s suggestions ceiling',
 ];
 
 const MUTATION_ALLOW_CHECKS = [
@@ -620,19 +761,37 @@ const MUTATION_ALLOW_CHECKS = [
   'allow control: an operator renames a firm',
   'allow control: an operator completes a firm’s invoice settings',
   'allow control: an operator adds, promotes and removes a firm domain',
-  'allow control: an operator entitles and switches a feature on',
+  'allow control: an operator entitles a firm, and that alone switches nothing on',
+  'an operator cannot switch a firm’s app on: a body with `enabled` is 422 and changes nothing',
+  'allow control: an operator blocks and unblocks an app',
+  'allow control: an operator reads one firm’s installations, and that lands in its audit log',
   'allow control: an operator adds another operator',
   'allow control: an operator deactivates another operator',
   'an operator cannot deactivate their own access without confirming it',
   'every operator mutation lands in the audit log of the firm it concerns',
+  'allow control: an operator sets a firm’s API limits, and puts it back on the defaults',
+  'allow control: an operator entitles a firm to Connected apps, and that alone installs nothing',
+  'an operator cannot resume an app the instance blocks: 403 blocked_by_operator, still suspended',
+  'allow control: an operator resumes a suspended app from the firm’s page: active, an unsuspend consent and an audit row as the operator, in that firm; resuming it again is 409',
+  'allow control: an operator sets a firm’s suggestions ceiling, audited in that firm as the operator, refuses 0 and 5001, and puts it back on the default',
+];
+
+const CATALOG_ALLOW_CHECKS = [
+  'allow control: an operator trusts a catalog, switches it off and on, and removes it',
+  'allow control: an operator pins a second key and unpins the first, and the catalog keeps its sequence and cached copy',
+  'an http address or a key that is not Ed25519 is refused, and nothing is trusted',
+  'allow control: an operator turns off installs by address and automatic suspension, and turns them back on',
+  'catalog and settings changes land in every firm’s audit log, as the operator',
 ];
 
 const CREATED_FIRM_CHECKS = [
   'the created firm is listed, active, and on its own primary domain',
   'the created firm’s invoice row exists with its own prefix and is deliberately incomplete',
-  'the created firm has every integration registered and every one disabled',
+  'the created firm has every integration registered, the practice areas installed by the operator and the rest off',
   'the created firm has the seed pack',
   'the created firm’s first admin can sign in and resolves to that firm',
+  'the created firm’s practice areas are installed as provisioned, by this operator, and the client report email is not granted',
+  'provisioning the created firm again installs nothing new and leaves every practice area installed',
 ];
 
 /** Reads a JSON body, or null when the reply was a redirect or HTML. */
@@ -644,7 +803,7 @@ function json(reply: Reply): Record<string, unknown> | null {
   }
 }
 
-const fxIds = { disabledOperator: '', operator: '' };
+const fxIds = { disabledOperator: '', operator: '', catalog: '', suspendedInstallation: '' };
 
 async function mutationProbe(cookies: Record<string, string>): Promise<void> {
   console.log('── every mutation refuses anon, a firm’s super_user, and a deactivated operator ──');
@@ -726,7 +885,7 @@ async function mutationProbe(cookies: Record<string, string>): Promise<void> {
   const entitlements = (firmA?.settings as { features?: Record<string, boolean> } | null)?.features;
   record(
     MUTATION_EFFECT_CHECKS[4],
-    (integrationsA ?? []).length === 0 && !entitlements?.portal,
+    (integrationsA ?? []).length === 0 && !entitlements?.portal && !entitlements?.connected_apps,
     `firm A integrations: ${JSON.stringify(integrationsA)}; entitlements: ${JSON.stringify(entitlements)}`,
   );
 
@@ -741,6 +900,43 @@ async function mutationProbe(cookies: Record<string, string>): Promise<void> {
       ops.find((o) => o.email === EMAILS.disabled)?.active === false,
     `probe operators: ${JSON.stringify(ops)}`,
   );
+
+  const { data: policyRows } = await service.from('platform_app_policy').select('app_id').eq('app_id', BLOCK_APP);
+  record(MUTATION_EFFECT_CHECKS[6], (policyRows ?? []).length === 0, `platform_app_policy: ${JSON.stringify(policyRows)}`);
+
+  const suRoster = await get(`/api/platform/apps/installations?firmId=${fx.A}`, cookies.superUser);
+  record(MUTATION_EFFECT_CHECKS[7], refused(suRoster) && !suRoster.body.includes('installations'),
+    `HTTP ${suRoster.status}${suRoster.location ? ` → ${suRoster.location}` : ''}`);
+  const limitsA = (firmA?.settings as { apiLimits?: unknown } | null)?.apiLimits;
+  record(MUTATION_EFFECT_CHECKS[8], limitsA === undefined || limitsA === null, `firm A apiLimits: ${JSON.stringify(limitsA)}`);
+  {
+    const [{ data: catalogs }, { data: settings }] = await Promise.all([
+      service.from('platform_catalogs').select('url, enabled, public_keys').like('url', `${CATALOG_PREFIX}%`),
+      service.from('platform_settings').select('manifest_url_installs, auto_suspend_revoked').eq('id', true).maybeSingle(),
+    ]);
+    const rows = (catalogs ?? []) as { url: string; enabled: boolean; public_keys: { kid: string }[] }[];
+    record(
+      MUTATION_EFFECT_CHECKS[9],
+      rows.length === 1 && rows[0].url === CATALOG_URL_FIXTURE && rows[0].enabled
+        && JSON.stringify(rows[0].public_keys.map((k) => k.kid)) === JSON.stringify(['probe-1'])
+        && settings?.manifest_url_installs === true && settings?.auto_suspend_revoked === true,
+      `catalogs ${JSON.stringify(rows)}; settings ${JSON.stringify(settings)}`,
+    );
+  }
+
+  {
+    const { data: stillSuspended } = await service.from('app_installations').select('status, suspended_reason')
+      .eq('id', fxIds.suspendedInstallation).maybeSingle();
+    const { count: unsuspends } = await service.from('app_consents').select('id', { count: 'exact', head: true })
+      .eq('firm_id', fx.B).eq('action', 'unsuspend');
+    record(
+      MUTATION_EFFECT_CHECKS[10],
+      stillSuspended?.status === 'suspended' && !!stillSuspended.suspended_reason && unsuspends === 0,
+      `installation ${JSON.stringify(stillSuspended)}; unsuspend consents ${unsuspends}`,
+    );
+  }
+  const ceilingA = (firmA?.settings as { agents?: unknown } | null)?.agents;
+  record(MUTATION_EFFECT_CHECKS[11], ceilingA === undefined || ceilingA === null, `firm A agents: ${JSON.stringify(ceilingA)}`);
 
   console.log('── allow controls: the same requests, as an operator ──');
 
@@ -809,18 +1005,84 @@ async function mutationProbe(cookies: Record<string, string>): Promise<void> {
   const featureOn = await send('PATCH', `/api/platform/firms/${fx.A}/features`, cookies.operator, {
     key: 'portal',
     entitled: true,
-    enabled: true,
   });
   const featureRows = (json(featureOn)?.features ?? []) as {
     key: string;
+    entitled: boolean;
     available: boolean;
     reason: string;
   }[];
   const portal = featureRows.find((f) => f.key === 'portal');
   record(
     MUTATION_ALLOW_CHECKS[4],
-    featureOn.status === 200 && portal?.available === true,
+    featureOn.status === 200 && portal?.entitled === true && portal?.available === false &&
+      (portal?.reason === 'not_registered' || portal?.reason === 'switched_off'),
     `HTTP ${featureOn.status} — portal: ${JSON.stringify(portal)}`,
+  );
+
+  const connectedOn = await send('PATCH', `/api/platform/firms/${fx.A}/features`, cookies.operator, {
+    key: 'connected_apps',
+    entitled: true,
+  });
+  const connectedRow = ((json(connectedOn)?.features ?? []) as { key: string; entitled: boolean; available: boolean }[])
+    .find((f) => f.key === 'connected_apps');
+  const { count: connectedInstalls } = await service.from('app_installations').select('id', { count: 'exact', head: true })
+    .eq('firm_id', fx.A).eq('app_id', 'connected-apps');
+  record(
+    MUTATION_ALLOW_CHECKS[13],
+    connectedOn.status === 200 && connectedRow?.entitled === true && connectedRow.available === false && connectedInstalls === 0,
+    `HTTP ${connectedOn.status} — connected_apps: ${JSON.stringify(connectedRow)}; installations ${connectedInstalls}`,
+  );
+
+  // The operator's old shortcut: switching a firm's app on without anyone at
+  // the firm approving it. A body naming `enabled` is refused before anything
+  // is written, whatever else it carries.
+  const switchOn = await send('PATCH', `/api/platform/firms/${fx.A}/features`, cookies.operator, {
+    key: 'portal',
+    entitled: true,
+    enabled: true,
+  });
+  const { data: integrationsAfter } = await service
+    .from('firm_integrations')
+    .select('feature, enabled')
+    .eq('firm_id', fx.A);
+  const { data: installsAfter } = await service.from('app_installations').select('app_id').eq('firm_id', fx.A);
+  record(
+    MUTATION_ALLOW_CHECKS[5],
+    switchOn.status === 422 &&
+      !(integrationsAfter ?? []).some((r) => r.enabled) &&
+      (installsAfter ?? []).length === 0,
+    `HTTP ${switchOn.status} — integrations: ${JSON.stringify(integrationsAfter)}; installations: ${JSON.stringify(installsAfter)}`,
+  );
+
+  const blocked = await send('PUT', `/api/platform/apps/${BLOCK_APP}/block`, cookies.operator, { reason: 'Probe block' });
+  const blockedPolicy = (json(blocked)?.policy ?? []) as { appId: string; blocked: boolean }[];
+  const unblocked = await send('DELETE', `/api/platform/apps/${BLOCK_APP}/block`, cookies.operator, {});
+  const unblockedPolicy = (json(unblocked)?.policy ?? []) as { appId: string; blocked: boolean }[];
+  record(
+    MUTATION_ALLOW_CHECKS[6],
+    blocked.status === 200 && blockedPolicy.some((p) => p.appId === BLOCK_APP && p.blocked) &&
+      unblocked.status === 200 && unblockedPolicy.some((p) => p.appId === BLOCK_APP && !p.blocked),
+    `block ${blocked.status}, unblock ${unblocked.status} — ${unblocked.body.slice(0, 160)}`,
+  );
+
+  const installRoster = await get(`/api/platform/apps/installations?firmId=${fx.A}`, cookies.operator);
+  let rosterAudited = false;
+  for (let attempt = 0; attempt < 12 && !rosterAudited; attempt += 1) {
+    const { data } = await service
+      .from('audit_log')
+      .select('id')
+      .eq('firm_id', fx.A)
+      .eq('actor_type', 'operator')
+      .eq('entity_type', 'App')
+      .eq('action', 'viewed');
+    rosterAudited = (data ?? []).length > 0;
+    if (!rosterAudited) await new Promise((r) => setTimeout(r, 300));
+  }
+  record(
+    MUTATION_ALLOW_CHECKS[7],
+    installRoster.status === 200 && Array.isArray(json(installRoster)?.installations) && rosterAudited,
+    `HTTP ${installRoster.status}; audited: ${rosterAudited} — ${installRoster.body.slice(0, 160)}`,
   );
 
   const opAdded = await send('POST', '/api/platform/operators', cookies.operator, {
@@ -835,7 +1097,7 @@ async function mutationProbe(cookies: Record<string, string>): Promise<void> {
   }[];
   const addedOperator = roster.find((o) => o.email === EMAILS.addedOperator);
   record(
-    MUTATION_ALLOW_CHECKS[5],
+    MUTATION_ALLOW_CHECKS[8],
     opAdded.status === 200 && addedOperator?.active === true,
     `HTTP ${opAdded.status} — ${opAdded.body.slice(0, 200)}`,
   );
@@ -846,7 +1108,7 @@ async function mutationProbe(cookies: Record<string, string>): Promise<void> {
   });
   const rosterAfter = (json(opOff)?.operators ?? []) as { email: string; active: boolean }[];
   record(
-    MUTATION_ALLOW_CHECKS[6],
+    MUTATION_ALLOW_CHECKS[9],
     opOff.status === 200 &&
       rosterAfter.find((o) => o.email === EMAILS.addedOperator)?.active === false,
     `HTTP ${opOff.status} — ${opOff.body.slice(0, 200)}`,
@@ -863,11 +1125,57 @@ async function mutationProbe(cookies: Record<string, string>): Promise<void> {
   });
   const selfBody = json(selfOff);
   record(
-    MUTATION_ALLOW_CHECKS[7],
+    MUTATION_ALLOW_CHECKS[10],
     selfOff.status === 409 &&
       (selfBody?.code === 'self_unconfirmed' || selfBody?.code === 'last_operator'),
     `HTTP ${selfOff.status} — ${selfOff.body.slice(0, 200)}`,
   );
+
+  const limits = { perKeyPerMinute: 7, perFirmPerMinute: 70, contentPerMinute: 7 };
+  const limitsSet = await send('PATCH', `/api/platform/firms/${fx.A}`, cookies.operator, { section: 'apiLimits', apiLimits: limits });
+  const { data: afterSet } = await service.from('firms').select('settings').eq('id', fx.A).single();
+  const limitsCleared = await send('PATCH', `/api/platform/firms/${fx.A}`, cookies.operator, { section: 'apiLimits', apiLimits: null });
+  const { data: afterClear } = await service.from('firms').select('settings').eq('id', fx.A).single();
+  const tooHigh = await send('PATCH', `/api/platform/firms/${fx.A}`, cookies.operator, { section: 'apiLimits', apiLimits: { ...limits, perKeyPerMinute: 0 } });
+  record(
+    MUTATION_ALLOW_CHECKS[12],
+    limitsSet.status === 200
+      && (Object.keys(limits) as (keyof typeof limits)[]).every(
+        (k) => (afterSet?.settings as { apiLimits?: Record<string, number> })?.apiLimits?.[k] === limits[k],
+      )
+      && limitsCleared.status === 200 && !(afterClear?.settings as { apiLimits?: unknown })?.apiLimits
+      && tooHigh.status === 400,
+    `set ${limitsSet.status}, clear ${limitsCleared.status}, invalid ${tooHigh.status}; after set ${JSON.stringify(afterSet?.settings)}`,
+  );
+
+  {
+    const ceiling = (settings: unknown) => (settings as { agents?: { proposalsPerDay?: number } | null } | null)?.agents?.proposalsPerDay;
+    const set = await send('PATCH', `/api/platform/firms/${fx.A}`, cookies.operator, { section: 'agents', agents: { proposalsPerDay: 7 } });
+    const { data: afterSet } = await service.from('firms').select('settings').eq('id', fx.A).single();
+    const zero = await send('PATCH', `/api/platform/firms/${fx.A}`, cookies.operator, { section: 'agents', agents: { proposalsPerDay: 0 } });
+    const over = await send('PATCH', `/api/platform/firms/${fx.A}`, cookies.operator, { section: 'agents', agents: { proposalsPerDay: 5001 } });
+    const { data: afterInvalid } = await service.from('firms').select('settings').eq('id', fx.A).single();
+    const cleared = await send('PATCH', `/api/platform/firms/${fx.A}`, cookies.operator, { section: 'agents', agents: null });
+    const { data: afterClear } = await service.from('firms').select('settings').eq('id', fx.A).single();
+    let audited = 0;
+    for (let attempt = 0; attempt < 12 && audited < 2; attempt += 1) {
+      const { count } = await service.from('audit_log').select('id', { count: 'exact', head: true })
+        .eq('firm_id', fx.A).eq('actor_type', 'operator').eq('field_changed', 'settings.agents.proposalsPerDay');
+      audited = count ?? 0;
+      if (audited < 2) await new Promise((r) => setTimeout(r, 300));
+    }
+    record(
+      MUTATION_ALLOW_CHECKS[16],
+      set.status === 200 && ceiling(afterSet?.settings) === 7
+        && zero.status === 400 && over.status === 400 && ceiling(afterInvalid?.settings) === 7
+        && cleared.status === 200 && ceiling(afterClear?.settings) === undefined && audited >= 2,
+      `set ${set.status}, 0 ${zero.status}, 5001 ${over.status}, clear ${cleared.status}; audit rows ${audited}; `
+      + `after set ${JSON.stringify(ceiling(afterSet?.settings))}, after clear ${JSON.stringify(ceiling(afterClear?.settings))}`,
+    );
+  }
+
+  await resumeControls(cookies);
+  await catalogControls(cookies);
 
   console.log('── the mutations are audited into the firm they concern ──');
   let mutationAudit: { action: string; entity_type: string }[] = [];
@@ -884,7 +1192,7 @@ async function mutationProbe(cookies: Record<string, string>): Promise<void> {
   }
   const auditedTypes = new Set(mutationAudit.map((r) => r.entity_type));
   record(
-    MUTATION_ALLOW_CHECKS[8],
+    MUTATION_ALLOW_CHECKS[11],
     ['Firm', 'FirmInvoiceSettings', 'FirmDomain', 'FirmIntegration'].every((t) =>
       auditedTypes.has(t),
     ),
@@ -892,6 +1200,137 @@ async function mutationProbe(cookies: Record<string, string>): Promise<void> {
   );
 
   await createdFirmProbe(createdFirmId, createdPassword);
+}
+
+/**
+ * Resuming a suspended connected app (RFC 0001 K): refused while the instance
+ * blocks it, then done from the firm's page, recorded as the operator in the
+ * firm the app runs in. The refusal while a catalog revokes the version is
+ * apps-probe's catalog half, where a real catalog revokes it.
+ */
+async function resumeControls(cookies: Record<string, string>): Promise<void> {
+  const path = `/api/platform/firms/${fx.B}/apps/${fxIds.suspendedInstallation}/resume`;
+  const status = async () => (await service.from('app_installations').select('status, suspended_reason')
+    .eq('id', fxIds.suspendedInstallation).maybeSingle()).data as { status: string; suspended_reason: string | null } | null;
+
+  await service.from('platform_app_policy').upsert({ app_id: RESUME_APP, blocked: true, reason: 'Platform probe block' }, { onConflict: 'app_id' });
+  const blockedTry = await send('POST', path, cookies.operator, {});
+  const whileBlocked = await status();
+  await service.from('platform_app_policy').delete().eq('app_id', RESUME_APP);
+  record(
+    MUTATION_ALLOW_CHECKS[14],
+    blockedTry.status === 403 && json(blockedTry)?.code === 'blocked_by_operator' && whileBlocked?.status === 'suspended',
+    `HTTP ${blockedTry.status} — ${blockedTry.body.slice(0, 160)}; ${JSON.stringify(whileBlocked)}`,
+  );
+
+  const page = await get(`/platform/firms/${fx.B}`, cookies.operator);
+  const listed = page.body.includes(`data-suspended-app="${RESUME_APP}"`);
+  const resumed = await send('POST', path, cookies.operator, {});
+  const after = await status();
+  const again = await send('POST', path, cookies.operator, {});
+  const { data: consents } = await service.from('app_consents').select('action, actor_type, actor_id')
+    .eq('firm_id', fx.B).eq('installation_id', fxIds.suspendedInstallation);
+  let audited = false;
+  for (let attempt = 0; attempt < 12 && !audited; attempt += 1) {
+    const { data } = await service.from('audit_log').select('id').eq('firm_id', fx.B)
+      .eq('actor_type', 'operator').eq('performed_by', fxIds.operator).eq('action', 'resumed').eq('entity_id', RESUME_APP);
+    audited = (data ?? []).length === 1;
+    if (!audited) await new Promise((r) => setTimeout(r, 300));
+  }
+  record(
+    MUTATION_ALLOW_CHECKS[15],
+    listed && resumed.status === 200 && Array.isArray(json(resumed)?.suspended) && (json(resumed)?.suspended as unknown[]).length === 0
+      && after?.status === 'active' && after.suspended_reason === null
+      && (consents ?? []).length === 1 && consents?.[0]?.action === 'unsuspend' && consents[0].actor_type === 'operator'
+      && consents[0].actor_id === fxIds.operator && audited
+      && again.status === 409 && json(again)?.code === 'not_suspended',
+    `listed ${listed}; resume ${resumed.status} — ${resumed.body.slice(0, 120)}; row ${JSON.stringify(after)}; consents ${JSON.stringify(consents)}; audited ${audited}; again ${again.status} ${json(again)?.code}`,
+  );
+}
+
+/** The catalog and settings mutations, as an operator (RFC 0001 phase 3). */
+async function catalogControls(cookies: Record<string, string>): Promise<void> {
+  const key = [{ kid: 'probe-1', ed25519_spki_b64: CATALOG_KEY }];
+  const added = await send('POST', '/api/platform/catalogs', cookies.operator, { name: 'Platform Probe added catalog', url: CATALOG_URL_ADDED, publicKeys: key });
+  const addedId = (json(added)?.id as string) ?? '';
+  const off = await send('PATCH', `/api/platform/catalogs/${addedId}`, cookies.operator, { enabled: false });
+  const { data: offRow } = await service.from('platform_catalogs').select('enabled').eq('id', addedId).maybeSingle();
+  const on = await send('PATCH', `/api/platform/catalogs/${addedId}`, cookies.operator, { enabled: true });
+  const removed = await send('DELETE', '/api/platform/catalogs', cookies.operator, { id: addedId });
+  const { count: left } = await service.from('platform_catalogs').select('id', { count: 'exact', head: true }).eq('url', CATALOG_URL_ADDED);
+  const refresh = json(added)?.refresh as { outcome?: string } | null | undefined;
+  record(
+    CATALOG_ALLOW_CHECKS[0],
+    added.status === 201 && !!addedId && refresh?.outcome === 'refused' && off.status === 200 && offRow?.enabled === false
+      && on.status === 200 && removed.status === 200 && left === 0,
+    `add ${added.status} (refresh ${JSON.stringify(refresh)}), off ${off.status}/${JSON.stringify(offRow)}, on ${on.status}, remove ${removed.status}, left ${left}`,
+  );
+
+  // A rotation on the fixture catalog: pin a second kid, then unpin the first.
+  // Its sequence and cached copy are seeded first, so a re-key that reset them
+  // (as removing and re-adding would) shows.
+  const cacheSha = 'e'.repeat(64);
+  await service.from('platform_catalogs').update({ last_sequence: 42 }).eq('id', fxIds.catalog);
+  await service.from('platform_catalog_cache').upsert({
+    catalog_id: fxIds.catalog, body: {}, sha256: cacheSha, sequence: 42,
+    expires_at: new Date(Date.now() + 86_400_000).toISOString(), fetched_at: new Date().toISOString(), verified_kid: 'probe-1',
+  }, { onConflict: 'catalog_id' });
+  const second = { kid: 'probe-2', ed25519_spki_b64: CATALOG_KEY_2 };
+  const pinned = await send('PATCH', `/api/platform/catalogs/${fxIds.catalog}`, cookies.operator, { publicKeys: [...key, second] });
+  const { data: bothRow } = await service.from('platform_catalogs').select('public_keys').eq('id', fxIds.catalog).maybeSingle();
+  const unpinned = await send('PATCH', `/api/platform/catalogs/${fxIds.catalog}`, cookies.operator, { publicKeys: [second] });
+  const notEdKey = await send('PATCH', `/api/platform/catalogs/${fxIds.catalog}`, cookies.operator, {
+    publicKeys: [{ kid: 'rsa', ed25519_spki_b64: generateKeyPairSync('rsa', { modulusLength: 1024 }).publicKey.export({ format: 'der', type: 'spki' }).toString('base64') }],
+  });
+  const { data: rekeyed } = await service.from('platform_catalogs').select('public_keys, last_sequence').eq('id', fxIds.catalog).maybeSingle();
+  const { data: keptCache } = await service.from('platform_catalog_cache').select('sha256, sequence').eq('catalog_id', fxIds.catalog).maybeSingle();
+  const kidsOf = (r: { public_keys?: { kid: string }[] } | null) => JSON.stringify((r?.public_keys ?? []).map((k) => k.kid));
+  record(
+    CATALOG_ALLOW_CHECKS[1],
+    pinned.status === 200 && kidsOf(bothRow) === JSON.stringify(['probe-1', 'probe-2'])
+      && unpinned.status === 200 && notEdKey.status === 400 && kidsOf(rekeyed) === JSON.stringify(['probe-2'])
+      && Number(rekeyed?.last_sequence) === 42 && keptCache?.sha256 === cacheSha && Number(keptCache?.sequence) === 42,
+    `pin ${pinned.status} → ${kidsOf(bothRow)}; unpin ${unpinned.status}; rsa ${notEdKey.status}; now ${kidsOf(rekeyed)} at ${rekeyed?.last_sequence}; cache ${JSON.stringify(keptCache)}`,
+  );
+
+  const rsa = generateKeyPairSync('rsa', { modulusLength: 1024 }).publicKey.export({ format: 'der', type: 'spki' }).toString('base64');
+  const httpUrl = await send('POST', '/api/platform/catalogs', cookies.operator, {
+    name: 'Platform Probe http', url: CATALOG_URL_ADDED.replace('https://', 'http://'), publicKeys: key,
+  });
+  const notEd = await send('POST', '/api/platform/catalogs', cookies.operator, {
+    name: 'Platform Probe rsa', url: CATALOG_URL_ADDED, publicKeys: [{ kid: 'rsa', ed25519_spki_b64: rsa }],
+  });
+  const { count: strays } = await service.from('platform_catalogs').select('id', { count: 'exact', head: true }).eq('url', CATALOG_URL_ADDED);
+  record(CATALOG_ALLOW_CHECKS[2], httpUrl.status === 400 && notEd.status === 400 && strays === 0,
+    `http ${httpUrl.status}, rsa ${notEd.status}, rows ${strays}`);
+
+  const urlOff = await send('PATCH', '/api/platform/settings', cookies.operator, { manifestUrlInstalls: false });
+  const suspendOff = await send('PATCH', '/api/platform/settings', cookies.operator, { autoSuspendRevoked: false });
+  const { data: offSettings } = await service.from('platform_settings').select('manifest_url_installs, auto_suspend_revoked').eq('id', true).maybeSingle();
+  const back = await send('PATCH', '/api/platform/settings', cookies.operator, { manifestUrlInstalls: true, autoSuspendRevoked: true });
+  const { data: backSettings } = await service.from('platform_settings').select('manifest_url_installs, auto_suspend_revoked').eq('id', true).maybeSingle();
+  record(
+    CATALOG_ALLOW_CHECKS[3],
+    urlOff.status === 200 && suspendOff.status === 200 && back.status === 200
+      && offSettings?.manifest_url_installs === false && offSettings?.auto_suspend_revoked === false
+      && backSettings?.manifest_url_installs === true && backSettings?.auto_suspend_revoked === true,
+    `off ${urlOff.status}/${suspendOff.status} → ${JSON.stringify(offSettings)}; back ${back.status} → ${JSON.stringify(backSettings)}`,
+  );
+
+  let types = new Set<string>();
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    const { data } = await service.from('audit_log').select('entity_type, action').in('firm_id', [fx.A, fx.B])
+      .eq('actor_type', 'operator').in('entity_type', ['Catalog', 'PlatformSettings']);
+    const rows = (data ?? []) as { entity_type: string; action: string }[];
+    types = new Set(rows.map((r) => `${r.entity_type}:${r.action}`));
+    if (['Catalog:trusted', 'Catalog:disabled', 'Catalog:enabled', 'Catalog:keys_changed', 'Catalog:untrusted', 'PlatformSettings:updated'].every((t) => types.has(t))) break;
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  record(
+    CATALOG_ALLOW_CHECKS[4],
+    ['Catalog:trusted', 'Catalog:disabled', 'Catalog:enabled', 'Catalog:keys_changed', 'Catalog:untrusted', 'PlatformSettings:updated'].every((t) => types.has(t)),
+    `audited: ${[...types].join(', ') || 'none'}`,
+  );
 }
 
 /**
@@ -948,10 +1387,19 @@ async function createdFirmProbe(firmId: string, password: string): Promise<void>
     .select('feature, enabled')
     .eq('firm_id', firmId);
   const rows = (integrations ?? []) as { feature: string; enabled: boolean }[];
+  const { data: provisionedConsents } = await service
+    .from('app_consents')
+    .select('app_id, action, actor_type')
+    .eq('firm_id', firmId);
+  const consentRows = (provisionedConsents ?? []) as { app_id: string; action: string; actor_type: string }[];
   record(
     CREATED_FIRM_CHECKS[2],
-    rows.length === FEATURE_KEYS.length && rows.every((r) => r.enabled === false),
-    `${rows.length}/${FEATURE_KEYS.length} integration rows, enabled: ${rows.filter((r) => r.enabled).map((r) => r.feature).join(', ') || 'none'}`,
+    rows.length === FEATURE_KEYS.length &&
+      rows.every((r) => r.enabled === isPracticeAreaKey(r.feature)) &&
+      consentRows.length === PRACTICE_AREA_KEYS.length &&
+      consentRows.every((c) => c.action === 'provisioned' && c.actor_type === 'operator'),
+    `${rows.length}/${FEATURE_KEYS.length} integration rows, enabled: ${rows.filter((r) => r.enabled).map((r) => r.feature).join(', ') || 'none'}; ` +
+      `consents: ${consentRows.map((c) => `${c.app_id} ${c.action} by ${c.actor_type}`).join(', ') || 'none'}`,
   );
 
   const [enums, schedules, profiles] = await Promise.all([
@@ -986,6 +1434,59 @@ async function createdFirmProbe(firmId: string, password: string): Promise<void>
       teamRow?.active === true,
     `sign-in: ${signInErr?.message ?? 'ok'}; team row: ${JSON.stringify(teamRow)}`,
   );
+
+  const practiceApps = PRACTICE_AREA_KEYS.flatMap((key) => appsOnFeature(key).map((a) => a.id));
+  type InstallRow = { app_id: string; status: string; origin: string; granted_disclosures: { id?: string }[] | null };
+  const readInstalls = async () => {
+    const { data } = await service
+      .from('app_installations')
+      .select('app_id, status, origin, granted_disclosures')
+      .eq('firm_id', firmId);
+    return (data ?? []) as InstallRow[];
+  };
+  const readConsents = async () => {
+    const { data } = await service.from('app_consents').select('app_id, action, actor_id').eq('firm_id', firmId);
+    return (data ?? []) as { app_id: string; action: string; actor_id: string | null }[];
+  };
+  const installs = await readInstalls();
+  const consents = await readConsents();
+  const active = installs.filter((r) => r.status === 'active');
+  const reportGranted = active.filter((r) => (r.granted_disclosures ?? []).some((d) => d?.id === 'resend-client-report'));
+  record(
+    CREATED_FIRM_CHECKS[5],
+    active.length === practiceApps.length &&
+      practiceApps.every((id) => active.some((r) => r.app_id === id && r.origin === 'provisioned')) &&
+      ['corporate-secretary', 'trademarks'].every((id) => active.some((r) => r.app_id === id)) &&
+      reportGranted.length === 0 &&
+      consents.length > 0 &&
+      consents.every((c) => c.actor_id === fxIds.operator),
+    `active: ${active.map((r) => `${r.app_id}/${r.origin}`).join(', ') || 'none'}; ` +
+      `client report granted on: ${reportGranted.map((r) => r.app_id).join(', ') || 'none'}; ` +
+      `consent actors: ${[...new Set(consents.map((c) => c.actor_id))].join(', ') || 'none'}`,
+  );
+
+  let rerunError = '';
+  let rerunStep = '';
+  try {
+    const result = await provisionFirm(parseProvisionConfig(firmConfig(SLUG_CREATED, DOMAIN_CREATED, EMAILS.createdAdmin)), {
+      db: service,
+      actor: { id: fxIds.operator, name: 'platform probe re-run' },
+    });
+    rerunStep = result.steps.find((s) => s.label === 'practice areas')?.detail ?? '';
+  } catch (err) {
+    rerunError = (err as Error).message;
+  }
+  const installsAfter = await readInstalls();
+  const consentsAfter = await readConsents();
+  record(
+    CREATED_FIRM_CHECKS[6],
+    !rerunError &&
+      installsAfter.length === installs.length &&
+      consentsAfter.length === consents.length &&
+      installsAfter.filter((r) => r.status === 'active').length === practiceApps.length,
+    rerunError ||
+      `installations ${installs.length} → ${installsAfter.length}, consents ${consents.length} → ${consentsAfter.length}; step: ${rerunStep}`,
+  );
 }
 
 async function handlerProbe(): Promise<void> {
@@ -994,6 +1495,7 @@ async function handlerProbe(): Promise<void> {
     ...MUTATION_DENY_CHECKS,
     ...MUTATION_EFFECT_CHECKS,
     ...MUTATION_ALLOW_CHECKS,
+    ...CATALOG_ALLOW_CHECKS,
     ...CREATED_FIRM_CHECKS,
   ];
 
@@ -1050,6 +1552,7 @@ async function handlerProbe(): Promise<void> {
       ...MUTATION_DENY_CHECKS,
       ...MUTATION_EFFECT_CHECKS,
       ...MUTATION_ALLOW_CHECKS,
+      ...CATALOG_ALLOW_CHECKS,
       ...CREATED_FIRM_CHECKS,
     ]) {
       skip(name, 'control failed — a refusal below would prove nothing');

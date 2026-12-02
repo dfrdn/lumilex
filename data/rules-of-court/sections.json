@@ -1,4 +1,11 @@
 {
+ "$schema": "../../public/schemas/rules-of-court.v1.json",
+ "format": "lumilex.rules-of-court/1",
+ "app": {
+  "id": "rules-of-court",
+  "name": "Rules of Court",
+  "description": "The Rules of Civil and Criminal Procedure and the Rules on Evidence, one page per book in the Library."
+ },
  "rules": [
   {
    "source": "civil",

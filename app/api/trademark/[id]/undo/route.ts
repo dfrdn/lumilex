@@ -5,6 +5,7 @@ import { TRADEMARK_SELECT, rowToTrademark } from '@/lib/trademark-row';
 import { logAudit, getClientIP } from '@/lib/audit';
 import { validateBody, trademarkUndoSchema } from '@/lib/validation';
 import { planUndo } from '@/lib/trademarks/undo';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 /** Takes back a recorded step: clears what it recorded and returns the status to where it was. */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -12,6 +13,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'trademarks');
+  if (notInstalled) return notInstalled;
 
   const validation = await validateBody(req, trademarkUndoSchema);
   if (!validation.success) return validation.response;

@@ -5,7 +5,12 @@ import {
   CheckSquare, Calendar, Briefcase, Users, Clock,
   AlertTriangle, AlertCircle, CheckCircle2,
 } from 'lucide-react';
-import { getTaskById } from '@/lib/queries/detail';
+import { taskDetail } from '@/lib/queries/detail';
+import { getSupabaseServerAuthClient } from '@/lib/supabase-server';
+import { getServiceDbForFirm } from '@/lib/tenancy/service-db';
+import { coreContextForSession } from '@/lib/core/context';
+import { getTask } from '@/lib/core/tasks';
+import { ApiProblem } from '@/lib/api/v1/problem';
 import {
   resolvePersonIds, getActiveTeamMembers, getAllTeamMembersAsMap,
 } from '@/lib/queries/people';
@@ -76,8 +81,15 @@ export default async function TaskDetail({ id }: { id: string }) {
   if (!session) notFound();
   const currentUserId = session?.user?.notionUserId ?? '';
 
-  const item = await getTaskById(id, session.firmId);
-  if (!item) notFound();
+  // Through lib/core on the person's own client, with the assignee rule: a
+  // task assigned to them on a matter they cannot open still opens.
+  const ctx = coreContextForSession(session, await getSupabaseServerAuthClient(), 'tasks');
+  const task = await getTask(ctx, id, { assigneeDb: getServiceDbForFirm(session.firmId) }).catch((err: unknown) => {
+    if (err instanceof ApiProblem && err.code === 'not_found') return null;
+    throw err;
+  });
+  if (!task) notFound();
+  const item = await taskDetail(task, session.firmId);
 
   const [people, teamMembers, comments, allPeopleMap] = await Promise.all([
     resolvePersonIds(session.firmId, item.assigneeIds),

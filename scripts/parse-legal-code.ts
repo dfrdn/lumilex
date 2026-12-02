@@ -1,30 +1,48 @@
 /**
  * Turn a code's text into data/codes/<code>.json, which
- * scripts/import-legal-codes.ts loads. Run locally; sources are not committed.
+ * `npm run content:import -- <firm> --only codes` loads into each firm. Run
+ * locally; sources are not committed.
  *
  *   npx tsx scripts/parse-legal-code.ts --code rcc --text ~/Downloads/ra11232-transcript.txt
  *   npx tsx scripts/parse-legal-code.ts --code labor --pdf ~/Downloads/labor-code-dole-2022.pdf
+ *
+ * The code's file must exist first with its `meta` and `app` blocks (copy
+ * data/codes/rcc.json's head; docs/contributing-content.md): those are what
+ * register the code, and a parse keeps them and rewrites only the provisions.
  *
  * --text: one paragraph per line with "=== PAGE n ===" markers (see
  * lib/codes/parse.ts); a code taken as enacted gets one version per
  * provision, its original text. --pdf: the DOLE edition of the Labor Code
  * (lib/codes/parse-dole.ts), whose footnotes give each article's history.
  */
-import { readFileSync, writeFileSync, mkdirSync } from 'fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'fs';
 import { parseSectionedCode, numberingGaps } from '@/lib/codes/parse';
 import { laborVersions, parseDoleLaborCode, type PdfRun } from '@/lib/codes/parse-dole';
-import { CODES } from '@/lib/codes/model';
 import type { CodeFile } from '@/lib/codes/data';
+import { CODE_FORMAT, codeMetaSchema } from '@/lib/content/schema/code';
+import { contentApp } from '@/lib/content/schema/common';
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
   return i >= 0 ? process.argv[i + 1] : undefined;
 }
 
-const PROVENANCE: Record<string, string> = {
-  labor: 'Taken from the DOLE Edition 2022 of the Labor Code, as amended and renumbered (PDF text layer). Each article\'s history is the edition\'s own footnotes; wordings before the last amendment are not in the edition.',
-  rcc: 'Transcribed from the signed copy of Republic Act No. 11232 (lawphil.net PDF scan), each disagreement with lawphil.net\'s HTML text checked against the scan.',
-};
+type Head = Omit<CodeFile, 'provisions' | '$schema' | 'format'>;
+
+/** The code's registration, from its committed file: meta, app and provenance. */
+function head(code: string): Head {
+  const path = `data/codes/${code}.json`;
+  if (!existsSync(path)) {
+    throw new Error(`${path} does not exist. Write it first with "format", "code", "provenance", "meta" and "app" (see docs/contributing-content.md).`);
+  }
+  const file = JSON.parse(readFileSync(path, 'utf8')) as Partial<CodeFile>;
+  return {
+    code,
+    provenance: String(file.provenance ?? ''),
+    meta: codeMetaSchema.parse(file.meta),
+    app: contentApp.parse(file.app),
+  };
+}
 
 /**
  * Every page's text runs, with their position and type size. Read with the
@@ -51,13 +69,15 @@ async function pdfRuns(path: string): Promise<PdfRun[][]> {
 }
 
 function laborFile(pages: PdfRun[][]): CodeFile {
-  const meta = CODES.labor;
+  const h = head('labor');
+  const meta = h.meta;
   const articles = parseDoleLaborCode(pages);
   const gaps = numberingGaps(articles);
   if (gaps.length) console.warn(`labor: article numbers missing from the parse: ${gaps.join(', ')}`);
   return {
-    code: 'labor',
-    provenance: PROVENANCE.labor,
+    $schema: '../../public/schemas/code.v1.json',
+    format: CODE_FORMAT,
+    ...h,
     provisions: articles.map((a) => ({
       number: a.number,
       formerNumber: a.formerNumber && a.formerNumber !== a.number ? a.formerNumber : null,
@@ -82,11 +102,12 @@ async function main() {
   const textPath = arg('text');
   const pdfPath = arg('pdf');
   if (code === 'labor' && pdfPath) return write(laborFile(await pdfRuns(pdfPath)));
-  if (!code || !CODES[code] || !textPath) {
+  if (!code || !textPath) {
     console.error(`Usage: --code rcc --text <file> | --code labor --pdf <file>`);
     process.exit(1);
   }
-  const meta = CODES[code];
+  const h = head(code);
+  const meta = h.meta;
   if (meta.unit !== 'section') throw new Error(`${code} is written in articles; its parser is not this one`);
 
   const provisions = parseSectionedCode(readFileSync(textPath, 'utf8'));
@@ -94,8 +115,9 @@ async function main() {
   if (gaps.length) throw new Error(`${code}: sections missing from the parse: ${gaps.join(', ')}`);
 
   const file: CodeFile = {
-    code,
-    provenance: PROVENANCE[code] ?? '',
+    $schema: '../../public/schemas/code.v1.json',
+    format: CODE_FORMAT,
+    ...h,
     provisions: provisions.map((p) => ({
       number: p.number,
       formerNumber: null,

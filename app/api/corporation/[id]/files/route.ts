@@ -5,6 +5,7 @@ import { rowToCorporationFile } from '@/lib/corporation-row';
 import { isExtractable } from '@/lib/ai/corporation-doc-extract';
 import { readDocument } from '@/lib/corporations/read-document';
 import { logAudit, getClientIP } from '@/lib/audit';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 const VALID_CATEGORIES = new Set([
   'AOI', 'By-Laws', 'Treasurer Affidavit',
@@ -23,6 +24,8 @@ const VALID_CATEGORIES = new Set([
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
   const { id } = await params;
   const supabase = getServiceDbForFirm(session.firmId);
   const { data } = await supabase
@@ -52,6 +55,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
 
   const { id } = await params;
   const body = await req.json().catch(() => null);

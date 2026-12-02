@@ -9,7 +9,8 @@ import { getFirmConfig } from '@/lib/firm/config';
  * Unauthenticated by construction: Outlook, Google and Apple fetch this from
  * their own servers with no cookie and no way to prompt for one. The token in
  * the path is the whole credential, which is why it is 256 bits of randomness,
- * lives in a deny-by-default table, and is revoked by rotation.
+ * is stored only as its hash (and a sealed copy for its owner's Settings) in a
+ * deny-by-default table, and is revoked by rotation.
  *
  * Excluded from the proxy matcher for the same reason as the other
  * session-less endpoints — a redirect to /login is not something a calendar

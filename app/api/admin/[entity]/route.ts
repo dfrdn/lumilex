@@ -1,4 +1,5 @@
 import { getSession } from '@/lib/session';
+import { refuseUnlessEntityAppInstalled } from '@/lib/apps/gate';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseServerAuthClient } from '@/lib/supabase-server';
 import { getServiceDbForFirm } from '@/lib/tenancy/service-db';
@@ -206,6 +207,8 @@ export async function GET(
   if (!config) {
     return NextResponse.json({ error: `Unknown entity: ${entity}` }, { status: 400 });
   }
+  const notInstalled = await refuseUnlessEntityAppInstalled(session.firmId, entity);
+  if (notInstalled) return notInstalled;
 
   const datetimeColumns = new Set(config.fields.filter((f) => f.type === 'datetime').map((f) => f.supabaseColumn));
   const isBareDayOnDatetime = (col: string, value: string) =>
@@ -420,6 +423,8 @@ export async function PATCH(
   if (!config) {
     return NextResponse.json({ error: `Unknown entity: ${entity}` }, { status: 400 });
   }
+  const notInstalled = await refuseUnlessEntityAppInstalled(session.firmId, entity);
+  if (notInstalled) return notInstalled;
   // A global table (ph_holidays) is read by every firm on the instance, so a
   // demo visitor's edit would outlive the nightly reset and reach past the demo.
   if (!TENANT_TABLES.has(config.dbTable)) {
@@ -875,6 +880,8 @@ export async function POST(
   if (!config) {
     return NextResponse.json({ error: `Unknown entity: ${entity}` }, { status: 400 });
   }
+  const notInstalled = await refuseUnlessEntityAppInstalled(session.firmId, entity);
+  if (notInstalled) return notInstalled;
   // A global table (ph_holidays) is read by every firm on the instance, so a
   // demo visitor's edit would outlive the nightly reset and reach past the demo.
   if (!TENANT_TABLES.has(config.dbTable)) {
@@ -1238,6 +1245,8 @@ export async function DELETE(
   if (!config) {
     return NextResponse.json({ error: `Unknown entity: ${entity}` }, { status: 400 });
   }
+  const notInstalled = await refuseUnlessEntityAppInstalled(session.firmId, entity);
+  if (notInstalled) return notInstalled;
   // A global table (ph_holidays) is read by every firm on the instance, so a
   // demo visitor's edit would outlive the nightly reset and reach past the demo.
   if (!TENANT_TABLES.has(config.dbTable)) {

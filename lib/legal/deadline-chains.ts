@@ -35,7 +35,7 @@ export async function createDeadlineChain(
 ): Promise<CreateDeadlineChainResult> {
   const { firmId, matterId, ruleSetId, triggerDate, createdBy, existingFirstEntityId } = args;
 
-  const ruleSet = await fetchRuleSetById(ruleSetId);
+  const ruleSet = await fetchRuleSetById(supabase, firmId, ruleSetId);
   if (!ruleSet) {
     return { chain: null, error: 'Invalid ruleSetId', status: 400 };
   }
@@ -52,7 +52,7 @@ export async function createDeadlineChain(
   }
 
   // Compute all deadlines from the rule set
-  const computedDeadlines = await calculateDeadlinesFromRuleSet(ruleSetId, triggerDate);
+  const computedDeadlines = await calculateDeadlinesFromRuleSet(ruleSet, triggerDate);
   if (computedDeadlines.length === 0) {
     return { chain: null, error: 'No deadlines computed', status: 400 };
   }

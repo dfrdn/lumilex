@@ -1,0 +1,41 @@
+{
+  "$schema": "../../public/schemas/rule-set.v1.json",
+  "format": "lumilex.rule-set/1",
+  "id": "labor_decision",
+  "version": "1",
+  "name": "Receipt of LA Decision (NLRC)",
+  "triggerEventLabel": "Date of receipt of Labor Arbiter decision",
+  "applicableMatterTypes": [
+    "Labor"
+  ],
+  "sources": [
+    {
+      "instrument": "2011 NLRC Rules of Procedure",
+      "title": "NLRC 2011 Revised Rules of Procedure"
+    },
+    {
+      "instrument": "Presidential Decree No. 442",
+      "title": "Labor Code of the Philippines",
+      "url": "https://dole.gov.ph/labor-code-of-the-philippines-2/"
+    }
+  ],
+  "contributors": [
+    {
+      "name": "Lumilex maintainers"
+    }
+  ],
+  "checkedBy": [],
+  "carriedOverFrom": "RULE_SETS constants",
+  "deadlines": [
+    {
+      "id": "labor_appeal_memo",
+      "label": "File Appeal Memorandum to NLRC",
+      "legalBasis": "NLRC Rules, Rule VI, Sec. 1; Labor Code Art. 229",
+      "daysFromTrigger": 10,
+      "calendarType": "calendar",
+      "entityType": "deliverable",
+      "isReglementary": true,
+      "notes": "10 calendar days from receipt of decision. Jurisdictional."
+    }
+  ]
+}

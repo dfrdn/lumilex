@@ -3,6 +3,7 @@ import { getSupabase } from '../../lib/supabase';
 import { getServiceDbForFirm } from '../../lib/tenancy/service-db';
 import { provisionFirm, type ProvisionStep } from '../../lib/provisioning/provision';
 import { seedDemoContent } from './content';
+import { installForProbe } from '../probe-install';
 
 /**
  * Build the public demo's fictional firm from nothing:
@@ -85,12 +86,13 @@ async function main() {
   });
   console.log(`\n  + ${Object.keys(personas).length} personas registered`);
 
-  const scoped = getServiceDbForFirm(firmId);
+  // Installed the way the code allows, through apply_app_change: the switch,
+  // the installation and its consent row together. Nobody at the (fictional)
+  // firm consented, so the actor is the system.
   for (const feature of DEMO_CONFIG.features) {
-    const { error } = await scoped.from('firm_integrations').update({ enabled: true }).eq('feature', feature);
-    if (error) throw new Error(`firm_integrations ${feature}: ${error.message}`);
+    await installForProbe(db, firmId, feature, 'demo build');
   }
-  console.log(`  + switched on: ${DEMO_CONFIG.features.join(', ')}`);
+  console.log(`  + installed: ${DEMO_CONFIG.features.join(', ')}`);
 
   console.log(`\nBuilt. firm_id ${firmId}. Next: docs/demo-instance.md → Library, Rules of Court, AI pass, snapshot.`);
 }

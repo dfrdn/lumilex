@@ -10,6 +10,7 @@ import { rowToCorporation } from '@/lib/corporation-row';
 import { CORPORATION_SELECT } from '@/lib/corporations/matter-links';
 import { CORPORATE_REPORT_EVENTS, corporateReportLabel, itemShortName, recordedRegistrations, type CorporateReportEvent } from '@/lib/corporations/client-report';
 import { companyName } from '@/lib/corporations/obligations';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 /** How far back the page offers a report on an item. */
 const ITEM_WINDOW_DAYS = 365;
@@ -33,6 +34,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
   const { id } = await params;
 
   const authed = await getSupabaseServerAuthClient();

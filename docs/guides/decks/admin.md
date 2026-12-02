@@ -3,7 +3,7 @@
 **Records, finalization, signatures, and the accounts.**
 Training deck · `admin` role
 
-<!-- notes: 35-minute session. Full reference: docs/guides/admin.md. Finance shares the admin area's tables; the admin-only pages bounce them. super_user is a developer escape hatch — mention once, move on. -->
+<!-- notes: 35-minute session. Full reference: docs/guides/admin.md. Finance shares the admin area's tables; the admin-only pages send them to the Finance area. super_user is a developer escape hatch — mention once, move on. -->
 
 ---
 
@@ -13,7 +13,7 @@ Training deck · `admin` role
 
 ![Admin overview](../images/admin/overview.png)
 
-<!-- notes: Count cards with quick Add per entity, recent-records tabs. "Go to Dashboard" in the avatar menu opens the lawyer-style dashboard, which is where the Library, Issuances and Portal previews live now. The sidebar's Settings group is two links: Firm settings and Reports; every setup page is in Firm settings and under More. -->
+<!-- notes: Count cards with quick Add per entity, recent-records tabs. "Go to Dashboard" in the avatar menu opens the lawyer-style dashboard, which is where the Library, Issuances, Portal previews (the button on All Clients), Apps and Suggestions (when the firm has Connected apps) live. The sidebar's Settings group is two links: Firm settings and Reports; every setup page is in Firm settings and under More, and so is Apps. -->
 
 ---
 
@@ -30,11 +30,11 @@ Training deck · `admin` role
 
 ## The database tables
 
-**One consistent, powerful table per entity.**
+**One consistent table per entity.**
 
 ![Entity table](../images/admin/entity-table.png)
 
-<!-- notes: Inline cell editing (Enter saves, Esc cancels), server search, per-column filters, column show/hide, batch select, Import (paste TSV/CSV with preview), detail tabs that keep several records open. Every mutation is audit-logged. -->
+<!-- notes: Inline cell editing (Enter saves, Esc cancels), server search, per-column filters, column show/hide, batch select, Import (paste TSV/CSV with preview), detail tabs that keep several records open. Edits, adds and deletes are audit-logged; Import is not. -->
 
 ---
 
@@ -54,11 +54,11 @@ Training deck · `admin` role
 
 **Archive is soft. Delete is forever.**
 
-- Active deliverable → **Archive** (status change)
-- Archived deliverable + every other entity → hard delete
+- Active deliverable, Deliverables table → **Archive** (status change)
+- Archived deliverable, Filings, Status Reports, every other entity → hard delete
 - Batch delete warns: "This cannot be undone." It means it.
 
-<!-- notes: The audit log records the deletion, but the data is gone. When in doubt, archive or deactivate instead. -->
+<!-- notes: The audit log records the deletion, but the data is gone. The Filings and Status Reports tables have no archive step, and on the other tables the single-row dialog is titled "Archive" but deletes. When in doubt, archive a deliverable or deactivate a person instead. -->
 
 ---
 
@@ -68,7 +68,7 @@ Training deck · `admin` role
 
 ![Finalize queue](../images/admin/finalize.png)
 
-<!-- notes: Queue = everything Pre-finalized. Pipeline: AI proofread (mechanics only) → your review → optional annexes (auto-labelled "Annex A -") → clean DOCX + signed PDF with stored signature images → version bump → Outbox → SharePoint mirror. Manual button bypasses the AI for already-finished files. -->
+<!-- notes: Queue = everything Pre-finalized, status reports included. Pipeline: AI proofread (mechanics only; needs Document analysis, skipped without it) → your review → optional annexes (auto-labelled "Annex A -") → clean DOCX + signed PDF with stored signature images (needs Word to PDF; without it Finalize errors, after the clean Word file is already saved as a new version) → version bump → Outbox → drafters and reviewers notified → SharePoint mirror when the firm has it. Manual uploads already-finished files and skips all of that. -->
 
 ---
 
@@ -83,7 +83,7 @@ flowchart LR
     FS --> FC["You: upload the<br/>stamped filed copy"]
 ```
 
-<!-- notes: Missing-signature warnings mean a signatory has no PNG under Signatures — upload it there first. The stamped filed copy goes on the deliverable's Filed Version card. -->
+<!-- notes: Missing-signature warnings mean a signatory has no signature image under Signatures — upload it there first. The stamped filed copy goes on the deliverable's Filed Version card. -->
 
 ---
 
@@ -97,13 +97,13 @@ flowchart LR
 
 ---
 
-## Team accounts — two steps, always
+## Team accounts
 
-**Add User creates the record; Set Password creates the login.**
+**Add User creates the person and their login in one go.**
 
 ![User management](../images/admin/users.png)
 
-<!-- notes: super_user-only page. Until Set Password runs, the new member cannot sign in. Set Password is also the "forgot my password" answer — immediate and audit-logged. Deactivating the Active toggle blocks sign-in instantly. Liaison roles currently can't be assigned from this screen. -->
+<!-- notes: super_user-only page. Add User takes a password (6+ characters), so the new member signs in straight away. Set Password is the "forgot my password" answer — immediate and audit-logged — and also gives a login to an active member without one. Deactivating the Active toggle blocks sign-in instantly. Liaison roles are assigned here too, as long as Liaison is installed. -->
 
 ---
 
@@ -127,7 +127,7 @@ flowchart LR
 - SLA Rules: flag overdue/idle work, notify or reroute
 - Integrations: SharePoint mirroring status
 
-<!-- notes: /admin/settings groups the setup pages: Lists, Wording, Rules, Firm identity, Accounts, Integrations, Audit log — each entry only for roles that may open it and firms with the feature behind it. Enum renames don't rewrite history — old rows keep old text. SLA rules run every day at 7:00 AM, closing breaches that no longer hold; "Run now" evaluates on demand. Templates page feeds the Document Generator (AI + placeholder kinds). -->
+<!-- notes: /admin/settings groups the setup pages: Lists, Wording, Rules, Firm identity, Accounts, Integrations, Audit log — each entry only for roles that may open it and firms with the app behind it (Portal Users needs the Client Portal, Integrations needs SharePoint, Trademark report wording needs Trademarks). Enum renames don't rewrite history — old rows keep old text. SLA rules run every day at 7:00 AM, closing breaches that no longer hold; "Run now" evaluates on demand. Templates page feeds the Document Generator (AI + placeholder kinds). -->
 
 ---
 
@@ -137,7 +137,7 @@ flowchart LR
 
 ![Audit log](../images/admin/audit-log.png)
 
-<!-- notes: Old → new values, performer, IP, Manila timestamps. Filter by entity, action (create/update/delete/status change/login/password events), date range. -->
+<!-- notes: Time (Manila), who (System for automatic jobs; an app's work as "<App> (app)"), action, record, old → new for a field change. Search by record name or person; filter by entity, action (create/update/delete/status change/login/password events/portal actions), date range. App entries aren't in the entity filter — search the app's name. -->
 
 ---
 
@@ -147,9 +147,48 @@ flowchart LR
 
 - Assign, edit, reassign, reschedule, delete errands
 - Completion posts money — read the liaison guide first
-- Completed errands cannot be reopened
+- Completed errands cannot be reopened here; don't change one in the Errands table either
 
 <!-- notes: The one rule that matters: never delete a completed errand — its posted reimbursement and client expense would be stranded. Finance reverses the money first. -->
+
+---
+
+## Apps: ask, don't install
+
+**A partner decides what leaves the firm.**
+
+- More → Apps → **Ask a partner to install** → note → send
+- **Withdraw request** under **Requests** while it waits; you're told the answer
+- **Remove** needs no approval — it stops at once for everyone
+- **Blocked** apps can't be asked for, only removed
+- Practice areas can be removed too; records stay. Not Liaison while liaison staff are active
+
+<!-- notes: Installing an app sends firm data to someone new (Anthropic, Voyage, your clients through the portal), so it is a partner's decision in their own name — or any lawyer's, in a firm with no active partner. super_user never approves. Records stay when an app is removed; reinstalling needs a partner again. The Developer API and Connected apps can't be removed while apps that ride on them are installed. -->
+
+---
+
+## Your firm's own apps: keys
+
+- Apps → **Developer API** → **New internal app** → a partner approves it
+- Its page → **Keys** → **New key**: copy it now, it is shown **once**; it expires (30, 90, 180 days or a year)
+- **Rotate** (optionally 24 hours of overlap) · **Revoke** stops it at once
+- Its work is in the audit log as "<App> (app)"
+- **Webhooks** → **New endpoint** on an approved address (no screen approves an address for an internal app yet); the secret is shown **once**
+- **Deliveries**: Delivered · Failed, will retry · Gave up (**Send again**) · Not sent · Blocked
+
+---
+
+## Apps from outside your firm
+
+- **Apps → Catalog** lists apps and content packs from the catalogs your Lumilex trusts (empty if none): **Verified** or **Not reviewed**
+- The app sends you to Lumilex: check the **address in bold** and **Verified** or **Not reviewed**
+- You **Ask a partner to approve**; once approved, a partner connects it from the app
+- **Connected apps** → **Check** reads a manifest address and lists what's wrong
+- **Asks for more**: it keeps what was approved until a partner approves again
+- **Suspended**: a trusted catalog revoked its version; its access stopped — remove it
+- **Your own connection** → **Disconnect from me** stops it acting as you at once
+- Agents suggest on **Suggestions**: **Accept** acts as you, **Dismiss** asks why
+- An app's agents → its page → **Its agents** → **Paused** or **Off**; removing the app lapses its waiting suggestions
 
 ---
 
@@ -157,9 +196,9 @@ flowchart LR
 
 **The robots' half of your job.**
 
-- File analysis in minutes · SharePoint mirror on finalize
-- SharePoint mirror on finalize/receipt · calendar push on edits
-- Codes assigned, renames cascaded
+- File analysis in minutes (with Document analysis)
+- SharePoint mirror on finalize/receipt (with SharePoint) · calendar feeds pick up edits
+- SLA rules at 7:00 AM · codes assigned, renames cascaded
 - 60-day matter auto-archive
 
 <!-- notes: Master schedule in the Basics guide. If a record changed with no audit-log author, it was a system job. -->
@@ -172,8 +211,10 @@ flowchart LR
 
 - Hard **Delete** on any table · deleting errands (worst on completed ones)
 - **Revoke** portal access · **Resend** (old link dies)
-- **Confirm & calendar** a deadline chain · **Finalize**
-- **Set Password** (immediate) · delete a Library handbook page
+- **Finalize** · **Set Password** (immediate)
+- Delete a Library handbook page
+- **Remove** an app (off for everyone at once) · **Revoke** an API key
+- Close the new-key dialog (never shown again) · **Remove** a webhook endpoint
 
 <!-- notes: Finalize is irreversible in the workflow sense — it bumps the version and moves the deliverable forward to Outbox; new versions can still be uploaded, but there's no un-finalize. -->
 
@@ -184,9 +225,10 @@ flowchart LR
 **Usual suspects first.**
 
 - Missing signature warning → Signatures page
-- New member can't sign in → Set Password not run yet
+- Finalize errors before the PDF → no Word to PDF: use **Manual**
+- Member can't sign in → inactive, or a super_user runs Set Password
 - Dropdown missing a value → Dropdown Options
 
 <!-- notes: Full list in the guide. Cheatsheet: docs/guides/cheatsheets/admin.md. -->
 
-_Last verified against commit `5856f3e` on 2026-08-11._
+_Last verified against commit `3e5117a9` on 2026-12-03._

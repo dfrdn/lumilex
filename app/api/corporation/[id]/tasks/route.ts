@@ -9,6 +9,7 @@ import { companyName } from '@/lib/corporations/obligations';
 import { mintId } from '@/lib/ids';
 import { TASK_STATUS } from '@/lib/task-status';
 import { isCorporationStep, matterForStep, matterTeamOr, stepLabel, stepOptions, stepTaskName } from '@/lib/corporations/step-tasks';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 const COLUMNS = 'notion_id, name, status, done, due_date, assignee_ids, corporation_step, created_time';
 /** How many finished tasks the page lists under the open ones. */
@@ -48,6 +49,8 @@ async function loadCompany(id: string) {
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
 
   const { id } = await params;
   const { supabase, corporation } = await loadCompany(id);
@@ -80,6 +83,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
   const validation = await validateBody(req, corporationStepTaskSchema);
   if (!validation.success) return validation.response;
   const { step } = validation.data;

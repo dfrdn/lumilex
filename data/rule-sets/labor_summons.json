@@ -1,0 +1,47 @@
+{
+  "$schema": "../../public/schemas/rule-set.v1.json",
+  "format": "lumilex.rule-set/1",
+  "id": "labor_summons",
+  "version": "1",
+  "name": "Receipt of Summons (NLRC)",
+  "triggerEventLabel": "Date of receipt of summons/notice of hearing",
+  "applicableMatterTypes": [
+    "Labor"
+  ],
+  "sources": [
+    {
+      "instrument": "2011 NLRC Rules of Procedure",
+      "title": "NLRC 2011 Revised Rules of Procedure"
+    }
+  ],
+  "contributors": [
+    {
+      "name": "Lumilex maintainers"
+    }
+  ],
+  "checkedBy": [],
+  "carriedOverFrom": "RULE_SETS constants",
+  "deadlines": [
+    {
+      "id": "position_paper",
+      "label": "File Position Paper",
+      "legalBasis": "NLRC Rules, Rule V, Sec. 11",
+      "daysFromTrigger": 10,
+      "calendarType": "calendar",
+      "entityType": "deliverable",
+      "isReglementary": true,
+      "notes": "10 calendar days from receipt. Non-extendable under 2011 NLRC Rules."
+    },
+    {
+      "id": "labor_mandatory_conference",
+      "label": "Mandatory Conciliation/Mediation Conference",
+      "legalBasis": "NLRC Rules, Rule V, Sec. 7",
+      "daysFromTrigger": 10,
+      "calendarType": "calendar",
+      "entityType": "hearing",
+      "hearingType": "Initial Hearing",
+      "isReglementary": false,
+      "notes": "Typically scheduled within 10 days of receipt of complaint."
+    }
+  ]
+}

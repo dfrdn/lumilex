@@ -4,6 +4,7 @@ import { validateBody, corporationClientReportSchema } from '@/lib/validation';
 import { attachmentDisposition } from '@/lib/download-headers';
 import { DOCX_TYPE, reportDocx } from '@/lib/client-reports/server';
 import { corporateReportFileName, loadCorporateReport, noCorporateReport } from '@/lib/corporations/client-report-server';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 /** POST /api/corporation/[id]/client-report/docx — the report as a Word file, to check or finish by hand. */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -11,6 +12,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
   const validation = await validateBody(req, corporationClientReportSchema);
   if (!validation.success) return validation.response;
   const { event, itemId, letter, annexes } = validation.data;

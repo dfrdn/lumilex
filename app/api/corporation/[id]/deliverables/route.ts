@@ -4,6 +4,7 @@ import { getSupabaseServerAuthClient } from '@/lib/supabase-server';
 import { rowToCorporation } from '@/lib/corporation-row';
 import { CORPORATION_SELECT, linksFromRow } from '@/lib/corporations/matter-links';
 import { DELIVERABLE_STATUS } from '@/lib/deliverable-status';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 /**
  * GET /api/corporation/[id]/deliverables
@@ -13,6 +14,8 @@ import { DELIVERABLE_STATUS } from '@/lib/deliverable-status';
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
 
   const { id } = await params;
   const supabase = await getSupabaseServerAuthClient();

@@ -7,6 +7,7 @@ import { mintId } from '@/lib/ids';
 import { USER_ROLES, isUserRole } from '@/lib/roles';
 import { refuseInDemo } from '@/lib/demo/guard';
 import { cascadeTeamRename } from '@/lib/team/cascade-rename';
+import { refuseHolderRoleWhileOff } from '@/lib/apps/holders';
 
 
 async function assertSuperUser() {
@@ -101,6 +102,21 @@ export async function PATCH(req: NextRequest) {
   }
 
   const supabase = getServiceDbForFirm(session.firmId);
+
+  // A role that lives inside an app (a liaison officer's) can't be given, or
+  // its holder reactivated, while that app is off: they would sign in to nothing.
+  const givesRole = updateField === 'role';
+  const reactivates = updateField === 'active' && String(normalisedValue) === 'true';
+  if (givesRole || reactivates) {
+    let holderRole: string | null = null;
+    if (givesRole) holderRole = String(normalisedValue);
+    else {
+      const { data: member } = await supabase.from('team').select('role').eq('person_id', personId).maybeSingle();
+      holderRole = (member?.role as string | null) ?? null;
+    }
+    const refused = await refuseHolderRoleWhileOff(session.firmId, holderRole);
+    if (refused) return refused;
+  }
 
   // Sign-in resolves a team row by auth_user_id, not by team.email, so changing
   // only the column left the login on the old address: the person could still
@@ -231,6 +247,9 @@ export async function POST(req: NextRequest) {
       { status: 400 },
     );
   }
+
+  const holderRefusal = await refuseHolderRoleWhileOff(session.firmId, role);
+  if (holderRefusal) return holderRefusal;
 
   const normalizedEmail = email.toLowerCase().trim();
   const db = getServiceDbForFirm(session.firmId);

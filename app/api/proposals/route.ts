@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/session';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 import { getSupabaseServerAuthClient } from '@/lib/supabase-server';
 import { validateBody } from '@/lib/validation';
 import { logAudit, getClientIP } from '@/lib/audit';
@@ -22,6 +23,8 @@ async function guard() {
   if (!PIPELINE_ROLES.has(session.user.role ?? '')) {
     return { error: NextResponse.json({ error: 'Forbidden' }, { status: 403 }) };
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'intake');
+  if (notInstalled) return { error: notInstalled };
   return { session };
 }
 

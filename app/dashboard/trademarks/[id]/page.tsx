@@ -3,6 +3,7 @@ import { redirect, notFound } from 'next/navigation';
 import TrademarkDetail from '@/components/detail/TrademarkDetail';
 import { getTrademarkById, signTrademarkPath } from '@/lib/queries/detail';
 import { entityTitle } from '@/lib/page-metadata';
+import AppExtensions from '@/components/apps/AppExtensions';
 import { getTrademarkTeam } from '@/lib/queries/subject-team';
 
 export const revalidate = 0;
@@ -31,11 +32,14 @@ export default async function TrademarkDetailPage({
   ]);
 
   return (
-    <TrademarkDetail
-      trademark={trademark}
-      markImageUrl={markImageUrl}
-      gpoaUrl={gpoaUrl}
-      team={team}
-    />
+    <>
+      <TrademarkDetail
+        trademark={trademark}
+        markImageUrl={markImageUrl}
+        gpoaUrl={gpoaUrl}
+        team={team}
+      />
+      <AppExtensions firmId={session.firmId} location="subject:trademark" recordId={trademark.id} />
+    </>
   );
 }

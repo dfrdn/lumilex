@@ -6,12 +6,12 @@
 // of us writing, so it needs no Microsoft credentials and works identically in
 // Google and Apple Calendar.
 
-import { randomBytes } from 'node:crypto';
 import { getSupabase } from '@/lib/supabase';
 import { getServiceDbForFirm } from '@/lib/tenancy/service-db';
 import { firmBaseUrl } from '@/lib/firm/config';
 import type { FeedEvent } from '@/lib/calendar/ics';
 import { isDateOnly, toManilaDay } from '@/lib/dates';
+import { hashFeedToken, mintFeedToken, openFeedToken, sealFeedToken } from '@/lib/calendar/feed-token';
 
 /**
  * How much of the calendar a feed carries.
@@ -29,13 +29,9 @@ export interface FeedOwner {
   personId: string;
 }
 
-/** A 256-bit URL-safe token. This is a bearer credential; nothing else gates the feed. */
-export function mintFeedToken(): string {
-  return randomBytes(32).toString('base64url');
-}
-
 /**
- * Resolve a feed token to its owner, or null.
+ * Resolve a feed token to its owner, or null. By its hash only: the table
+ * holds no token a lookup could match (20261210_calendar_feed_token_hash.sql).
  *
  * firm-resolution lookup: scoped client follows. A calendar client fetches
  * this URL with no session and no firm — the token is the only thing the
@@ -45,34 +41,117 @@ export function mintFeedToken(): string {
 export async function resolveFeedToken(token: string): Promise<FeedOwner | null> {
   if (!token) return null;
 
-  const { data } = await getSupabase()
+  const { data, error } = await getSupabase()
     .from('calendar_feed_tokens')
     .select('firm_id, person_id')
-    .eq('token', token)
+    .eq('token_hash', hashFeedToken(token))
     .maybeSingle();
 
+  // A failed lookup is not an unknown token: answering 404 would empty every
+  // subscriber's calendar without a trace (a schema behind the code, say).
+  if (error) throw new Error(`calendar feed token lookup failed: ${error.message}`);
   if (!data) return null;
   return { firmId: data.firm_id as string, personId: data.person_id as string };
 }
 
-/** The caller's token, minting one on first use. */
-export async function ensureFeedToken(firmId: string, personId: string): Promise<string> {
-  const db = getServiceDbForFirm(firmId);
+interface StoredRow {
+  id: string;
+  token: string | null;
+  token_sealed: string | null;
+  created_at: string;
+  rotated_at: string | null;
+  last_accessed_at: string | null;
+}
 
-  const { data: existing } = await db
+export interface FeedLinkTimes {
+  createdAt: string;
+  rotatedAt: string | null;
+  lastAccessedAt: string | null;
+}
+
+/**
+ * The person's feed as their own Settings page sees it: none, the token to
+ * show, or a link that exists and works but cannot be shown — its sealed copy
+ * does not open under this INTEGRATION_CREDS_KEY — which the page answers by
+ * offering a new one.
+ */
+export type StoredFeedLink =
+  | { state: 'none' }
+  | ({ state: 'ok'; token: string } & FeedLinkTimes)
+  | ({ state: 'unreadable' } & FeedLinkTimes);
+
+/**
+ * Read the caller's own feed token.
+ *
+ * A row stored before the token was hashed still holds it in plaintext. The
+ * first read seals it and clears the plaintext in one update, conditional on
+ * the plaintext still being the one read, so a rotation in between wins. If
+ * sealing fails the token is still returned; the next read tries again.
+ */
+export async function readFeedToken(firmId: string, personId: string): Promise<StoredFeedLink> {
+  const db = getServiceDbForFirm(firmId);
+  const { data, error } = await db
     .from('calendar_feed_tokens')
-    .select('token')
+    .select('id, token, token_sealed, created_at, rotated_at, last_accessed_at')
     .eq('person_id', personId)
     .maybeSingle();
+  if (error) throw new Error(`calendar feed token read failed: ${error.message}`);
+  const row = data as StoredRow | null;
+  if (!row) return { state: 'none' };
 
-  if (existing?.token) return existing.token as string;
+  const times: FeedLinkTimes = {
+    createdAt: row.created_at,
+    rotatedAt: row.rotated_at,
+    lastAccessedAt: row.last_accessed_at,
+  };
+
+  if (row.token) {
+    try {
+      const { error: sealError } = await db
+        .from('calendar_feed_tokens')
+        .update({ token_sealed: sealFeedToken(row.token), token: null })
+        .eq('id', row.id)
+        .eq('token', row.token);
+      if (sealError) console.error('[calendar-feed] sealing a stored token failed:', sealError.message);
+    } catch (err) {
+      console.error('[calendar-feed] sealing a stored token failed:', err instanceof Error ? err.message : err);
+    }
+    return { state: 'ok', token: row.token, ...times };
+  }
+
+  const token = row.token_sealed ? openFeedToken(row.token_sealed) : null;
+  return token ? { state: 'ok', token, ...times } : { state: 'unreadable', ...times };
+}
+
+/** What the table stores for a raw token: never the token itself. */
+function storedFor(token: string) {
+  return { token: null, token_hash: hashFeedToken(token), token_sealed: sealFeedToken(token) };
+}
+
+/**
+ * The caller's token, minting one on first use. Null when a link exists but
+ * cannot be shown: replacing it is the person's decision, since everyone
+ * subscribed to it stops updating, so it is never done here.
+ */
+export async function ensureFeedToken(firmId: string, personId: string): Promise<string | null> {
+  const existing = await readFeedToken(firmId, personId);
+  if (existing.state === 'ok') return existing.token;
+  if (existing.state === 'unreadable') return null;
 
   const token = mintFeedToken();
-  const { error } = await db
+  const { error } = await getServiceDbForFirm(firmId)
     .from('calendar_feed_tokens')
-    .insert({ person_id: personId, token });
+    .insert({ person_id: personId, ...storedFor(token) });
 
-  if (error) throw new Error(`calendar feed token insert failed: ${error.message}`);
+  if (error) {
+    // Two first clicks at once: the other request's row is the link.
+    if (error.code === '23505') {
+      const raced = await readFeedToken(firmId, personId);
+      if (raced.state === 'ok') return raced.token;
+      if (raced.state === 'unreadable') return null;
+    }
+    throw new Error(`calendar feed token insert failed: ${error.message}`);
+  }
   return token;
 }
 
@@ -82,7 +161,8 @@ export async function ensureFeedToken(firmId: string, personId: string): Promise
  * Rotation *is* revocation — the previous URL stops resolving the moment this
  * returns, which is the only way to cut off a feed URL that leaked. Anyone
  * still subscribed to the old one silently stops receiving updates, so the UI
- * has to say so.
+ * has to say so. The hash and the sealed copy are replaced together, and a
+ * plaintext token left from before hashing goes with them.
  */
 export async function rotateFeedToken(firmId: string, personId: string): Promise<string> {
   const db = getServiceDbForFirm(firmId);
@@ -90,13 +170,17 @@ export async function rotateFeedToken(firmId: string, personId: string): Promise
 
   const { data, error } = await db
     .from('calendar_feed_tokens')
-    .update({ token, rotated_at: new Date().toISOString() })
+    .update({ ...storedFor(token), rotated_at: new Date().toISOString() })
     .eq('person_id', personId)
-    .select('token')
+    .select('id')
     .maybeSingle();
 
   if (error) throw new Error(`calendar feed token rotation failed: ${error.message}`);
-  if (!data) return ensureFeedToken(firmId, personId);
+  if (!data) {
+    const created = await ensureFeedToken(firmId, personId);
+    if (!created) throw new Error('calendar feed token rotation raced a create');
+    return created;
+  }
   return token;
 }
 

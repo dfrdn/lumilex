@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { parseRuleCitations, sectionHref } from '@/lib/rules/model';
+import { useFeature } from '@/components/FeatureProvider';
 import { confirmAction } from '@/components/ui/confirm';
 import { toast } from 'sonner';
 
@@ -26,6 +27,7 @@ interface Chain {
   id: number;
   matter_id: string;
   rule_set_id: string;
+  rule_set_name: string | null;
   trigger_date: string;
   created_by: string;
   created_at: string;
@@ -49,21 +51,6 @@ function isOverdue(date: string): boolean {
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
   return date < today;
 }
-
-// Map rule_set_id to display name
-const RULE_SET_NAMES: Record<string, string> = {
-  litigation_service_regular: 'Service of Summons (Regular)',
-  litigation_service_summary: 'Service of Summons (Summary)',
-  litigation_adverse_judgment: 'Receipt of Adverse Judgment',
-  litigation_mr: 'Receipt of Resolution/Order',
-  litigation_certiorari: 'Petition for Certiorari',
-  labor_summons: 'Receipt of Summons (NLRC)',
-  labor_decision: 'Receipt of LA Decision',
-  labor_nlrc_resolution: 'Receipt of NLRC Resolution',
-  tax_assessment: 'Receipt of Final Assessment Notice',
-  tax_adverse_decision: 'Receipt of Adverse CIR Decision',
-  tax_cta_petition: 'Filing of CTA Petition',
-};
 
 export default function DeadlinesSection({ matterId, matterType, canEdit, onApplyRules }: Props) {
   const [chains, setChains] = useState<Chain[]>([]);
@@ -172,7 +159,7 @@ export default function DeadlinesSection({ matterId, matterType, canEdit, onAppl
                   )}
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-[var(--text-primary)]">
-                      {RULE_SET_NAMES[chain.rule_set_id] ?? chain.rule_set_id}
+                      {chain.rule_set_name ?? chain.rule_set_id}
                     </p>
                     <p className="text-[11px] text-[var(--text-muted)]">
                       Trigger: {formatDate(chain.trigger_date)} &middot; {items.length} deadline{items.length !== 1 ? 's' : ''}
@@ -285,7 +272,8 @@ export default function DeadlinesSection({ matterId, matterType, canEdit, onAppl
 
 /** The legal basis, linked to the rule text in the Library when it names a Rules of Court provision. */
 function LegalBasis({ text }: { text: string }) {
-  const cite = parseRuleCitations(text)[0];
+  const library = useFeature('library');
+  const cite = library ? parseRuleCitations(text)[0] : undefined;
   const body = (
     <>
       <BookOpen className="w-3 h-3" />

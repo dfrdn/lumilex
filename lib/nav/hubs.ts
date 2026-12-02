@@ -1,6 +1,7 @@
 import { FileText, Settings } from 'lucide-react';
 import type { UserRole } from '@/lib/queries/team';
-import { featuresVisible, type FeatureFlags } from '@/lib/firm/feature-shape';
+import { featuresVisible, type FeatureFlags, type FeatureKey } from '@/lib/firm/feature-shape';
+import { appGateForPath } from '@/lib/apps/paths';
 import { canOpen } from './access';
 import { ALL_PAGES } from './pages';
 import type { NavPage } from './types';
@@ -26,6 +27,12 @@ export interface HubEntry {
   label?: string;
   description?: string;
   icon?: NavPage['icon'];
+  /**
+   * For an entry with no registry page: the features any of which shows it.
+   * Defaults to the switch of the app owning `href`, so a removed area's
+   * setup page is not offered.
+   */
+  features?: FeatureKey[];
 }
 
 export interface HubSection {
@@ -73,6 +80,7 @@ export const HUBS: Record<HubId, HubSection[]> = {
         {
           href: '/dashboard/trademarks/report-wording', label: 'Trademark report wording', icon: FileText,
           description: 'What the trademark status report tells a client about each mark.',
+          features: ['trademarks'],
         },
         { href: '/admin/templates' },
       ],
@@ -132,9 +140,10 @@ function registryPage(href: string): NavPage | undefined {
 function shows(entry: HubEntry, role: UserRole, flags: FeatureFlags): boolean {
   if (!canOpen(role, entry.href)) return false;
   const page = registryPage(entry.href);
-  if (!page) return true;
-  if (page.roles && !page.roles.includes(role)) return false;
-  return featuresVisible(flags, page.features);
+  if (page?.roles && !page.roles.includes(role)) return false;
+  const app = appGateForPath(entry.href.split('?')[0]);
+  if (app?.feature && !flags[app.feature]) return false;
+  return featuresVisible(flags, entry.features ?? page?.features);
 }
 
 function resolve(entry: HubEntry): ResolvedEntry {

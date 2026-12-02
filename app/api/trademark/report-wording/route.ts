@@ -7,6 +7,7 @@ import { recordRevision } from '@/lib/content-revisions';
 import {
   BLOCK_FIELDS, REPORT_WORDING_EDIT_ROLES as EDIT_ROLES, WORDING_BLOCKS, WORDING_FIELDS, isWordingKey, wordingProblem,
 } from '@/lib/trademarks/report-wording';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 /**
  * GET /api/trademark/report-wording — every block of the reports' standard
@@ -16,6 +17,8 @@ import {
 export async function GET() {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'trademarks');
+  if (notInstalled) return notInstalled;
 
   const supabase = await getSupabaseServerAuthClient();
   const { data: rows, error } = await supabase.from('trademark_report_wording').select('key, body, updated_at, updated_by');
@@ -50,6 +53,8 @@ export async function GET() {
 export async function PUT(req: Request) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'trademarks');
+  if (notInstalled) return notInstalled;
   if (!EDIT_ROLES.includes(session.user.role ?? '')) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
   const validation = await validateBody(req, trademarkReportWordingSchema);
@@ -83,6 +88,8 @@ export async function PUT(req: Request) {
 export async function DELETE(req: Request) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'trademarks');
+  if (notInstalled) return notInstalled;
   if (!EDIT_ROLES.includes(session.user.role ?? '')) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
   const key = new URL(req.url).searchParams.get('key') ?? '';

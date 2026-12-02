@@ -23,6 +23,27 @@ const nextConfig: NextConfig = {
   async redirects() {
     return RETIRED_ROUTES.map((r) => ({ ...r, permanent: true }));
   },
+  // The Apps pages carry the consent screen: a click there approves sending the
+  // firm's data somewhere, so no other site may frame it and steer the click.
+  async headers() {
+    return [
+      ...['/dashboard/apps', '/dashboard/apps/:path*', '/liaison/apps'].map((source) => ({
+        source,
+        headers: [{ key: 'Content-Security-Policy', value: "frame-ancestors 'none'" }],
+      })),
+      // The consent screen an outside app sends a partner to: never framed (a
+      // clickjacked Install), and the code-bearing query never leaks onward.
+      {
+        source: '/oauth/:path*',
+        headers: [
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+          { key: 'X-Frame-Options', value: 'DENY' },
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'Cache-Control', value: 'no-store' },
+        ],
+      },
+    ];
+  },
   // A firm's logo and monogram come from its own storage prefix at render time,
   // but a bundled font set is read off disk with fs (pdfkit is external, so Next
   // can't trace the reads). Without this pin the faces are absent from the

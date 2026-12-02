@@ -13,10 +13,12 @@ import {
   AlertTriangle,
   Loader2,
   BookOpen,
+  Copy,
 } from "lucide-react";
 import Link from "next/link";
 import { daysDisagree, type Provision } from "@/lib/rules/provisions";
 import { confirmAction } from "@/components/ui/confirm";
+import { formatManila } from "@/lib/dates";
 
 /* ---------- types ---------- */
 
@@ -39,7 +41,12 @@ interface RuleSet {
   name: string;
   trigger_event_label: string;
   applicable_matter_types: string[];
-  is_system_default: boolean;
+  /** 'content': comes with Lumilex, the same in every firm, read-only. 'firm': the firm's own. */
+  source: "content" | "firm";
+  content_version?: string | null;
+  /** A content set's sources and who checked it, as its file says. */
+  sources?: { instrument: string; title: string; url?: string }[];
+  checked_by?: { name: string; on: string; against: "signed copy" | "official edition" }[];
   created_by: string | null;
   rule_deadlines: RuleDeadline[];
 }
@@ -70,7 +77,7 @@ function emptyRuleSet(): RuleSet {
     name: "",
     trigger_event_label: "",
     applicable_matter_types: [],
-    is_system_default: false,
+    source: "firm",
     created_by: null,
     rule_deadlines: [emptyDeadline()],
   };
@@ -184,6 +191,31 @@ export default function RulesManagerClient() {
       await fetchRules();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unknown error");
+    }
+  };
+
+  /* ---- firm copy of a content set ---- */
+
+  const [copying, setCopying] = useState<string | null>(null);
+  const handleCopy = async (rs: RuleSet) => {
+    setError(null);
+    setCopying(rs.id);
+    try {
+      const res = await fetch("/api/partner/rules", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ copyOf: rs.id }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error ?? "Failed to copy rule set");
+      const copy = json.data as RuleSet;
+      setRuleSets((prev) => [...prev, copy].sort((a, b) => a.name.localeCompare(b.name)));
+      setEditing(copy);
+      setIsNew(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unknown error");
+    } finally {
+      setCopying(null);
     }
   };
 
@@ -542,7 +574,8 @@ export default function RulesManagerClient() {
       {Object.keys(grouped).length === 0 && (
         <div className="rounded-xl border border-dashed border-[var(--border-color)] py-16 text-center text-sm text-[var(--text-muted)]">
           <Gavel className="mx-auto mb-2 h-8 w-8 opacity-40" />
-          No rule sets yet. Create one to get started.
+          No rule sets yet. The rule sets that come with Lumilex are imported for your firm by whoever runs your
+          Lumilex; you can also add your firm’s own.
         </div>
       )}
 
@@ -570,15 +603,20 @@ export default function RulesManagerClient() {
                       <span className="truncate font-semibold text-[var(--text-primary)]">
                         {rs.name}
                       </span>
-                      {rs.is_system_default && (
+                      {rs.source === "content" && (
                         <Lock className="h-3.5 w-3.5 flex-shrink-0 text-[var(--text-muted)]" />
                       )}
                     </div>
+                    <p className="mt-0.5 text-[10px] font-medium uppercase tracking-wide text-[var(--text-muted)]">
+                      {rs.source === "content" ? "Comes with Lumilex" : "Your firm’s own"}
+                    </p>
                     <p className="mt-0.5 truncate text-xs text-[var(--text-muted)]">
                       {rs.trigger_event_label}
                     </p>
                   </div>
                 </div>
+
+                {rs.source === "content" && <ContentProvenance rs={rs} />}
 
                 <ul className="mt-2 space-y-1.5">
                   {rs.rule_deadlines.map((dl) => {
@@ -592,7 +630,7 @@ export default function RulesManagerClient() {
                         </div>
                         {dl.legal_basis && (
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            {provs[0] ? (
+                            {provs[0]?.href ? (
                               <Link href={provs[0].href} className="inline-flex items-center gap-1 text-[10px] text-[var(--text-muted)] hover:text-gold-600 dark:hover:text-gold-400 underline-offset-2 hover:underline" title={`${provs[0].citation} — ${provs[0].title}`}>
                                 <BookOpen className="h-3 w-3" /> {dl.legal_basis}
                               </Link>
@@ -611,7 +649,20 @@ export default function RulesManagerClient() {
                   })}
                 </ul>
 
-                {!rs.is_system_default && (
+                {rs.source === "content" && (
+                  <div className="mt-3 flex items-center gap-2 border-t border-[var(--border-color)] pt-3">
+                    <button
+                      onClick={() => handleCopy(rs)}
+                      disabled={copying === rs.id || ruleSets.some((x) => x.id === `${rs.id}-firm`)}
+                      title={ruleSets.some((x) => x.id === `${rs.id}-firm`) ? "Your firm already has a copy" : "Copy it to your firm’s own rule sets to change it"}
+                      className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs text-[var(--text-secondary)] hover:bg-navy-50 hover:text-navy-600 disabled:opacity-50 dark:hover:bg-navy-500/15 dark:hover:text-navy-200"
+                    >
+                      {copying === rs.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Copy className="h-3.5 w-3.5" />} Make a firm copy
+                    </button>
+                  </div>
+                )}
+
+                {rs.source === "firm" && (
                   <div className="mt-3 flex items-center gap-2 border-t border-[var(--border-color)] pt-3">
                     <button
                       onClick={() => {
@@ -640,6 +691,44 @@ export default function RulesManagerClient() {
   );
 }
 
+/** Where a set that comes with Lumilex is taken from, and who checked it against that source. */
+function ContentProvenance({ rs }: { rs: RuleSet }) {
+  const sources = rs.sources ?? [];
+  const checks = rs.checked_by ?? [];
+  return (
+    <div className="mt-1 space-y-0.5 text-[10px] text-[var(--text-muted)]">
+      {sources.length > 0 && (
+        <p>
+          Taken from{" "}
+          {sources.map((src, i) => (
+            <span key={`${src.instrument}:${i}`}>
+              {i > 0 && "; "}
+              {src.url ? (
+                <a href={src.url} target="_blank" rel="noopener noreferrer" title={src.title} className="underline-offset-2 hover:underline hover:text-gold-600 dark:hover:text-gold-400">
+                  {src.instrument}
+                </a>
+              ) : (
+                <span title={src.title}>{src.instrument}</span>
+              )}
+            </span>
+          ))}
+        </p>
+      )}
+      {checks.length > 0 ? (
+        checks.map((c, i) => (
+          <p key={`${c.name}:${c.on}:${i}`}>
+            Checked by {c.name} on {formatManila(c.on)}, against the {c.against}
+          </p>
+        ))
+      ) : (
+        <p className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400">
+          <AlertTriangle className="h-3 w-3" /> Not yet checked against its source
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** The rule text behind a legal basis, under the input that names it. */
 function ProvisionNotes({ provisions, days }: { provisions: Provision[] | undefined; days: number }) {
   if (!provisions || provisions.length === 0) return null;
@@ -647,10 +736,16 @@ function ProvisionNotes({ provisions, days }: { provisions: Provision[] | undefi
   return (
     <div className="mt-2 space-y-2">
       {provisions.map((p) => (
-        <div key={p.href} className="rounded-lg border border-[var(--border-color)] bg-[var(--subtle-bg)] px-3 py-2">
-          <Link href={p.href} className="text-xs font-medium text-[var(--text-primary)] hover:text-gold-600 dark:hover:text-gold-400">
-            {p.citation} — {p.title} <span className="font-normal text-[var(--text-muted)]">({p.sourceLabel})</span>
-          </Link>
+        <div key={`${p.sourceLabel}:${p.citation}`} className="rounded-lg border border-[var(--border-color)] bg-[var(--subtle-bg)] px-3 py-2">
+          {p.href ? (
+            <Link href={p.href} className="text-xs font-medium text-[var(--text-primary)] hover:text-gold-600 dark:hover:text-gold-400">
+              {p.citation} — {p.title} <span className="font-normal text-[var(--text-muted)]">({p.sourceLabel})</span>
+            </Link>
+          ) : (
+            <span className="text-xs font-medium text-[var(--text-primary)]">
+              {p.citation} — {p.title} <span className="font-normal text-[var(--text-muted)]">({p.sourceLabel})</span>
+            </span>
+          )}
           <p className="mt-1 text-[11px] leading-relaxed text-[var(--text-muted)] line-clamp-3">{p.excerpt}</p>
         </div>
       ))}

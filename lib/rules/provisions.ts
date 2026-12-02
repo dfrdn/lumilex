@@ -10,7 +10,8 @@ export interface Provision {
   sourceLabel: string;
   /** Opening of the section text, enough to read the period it sets. */
   excerpt: string;
-  href: string;
+  /** The section in the Library; null while the firm has the Library removed. */
+  href: string | null;
   /** Day counts the section states, e.g. [15, 30]. Empty when it sets none. */
   days: number[];
 }
@@ -20,11 +21,14 @@ const EXCERPT_CHARS = 420;
 /**
  * Resolve the provisions each deadline's free-text legal basis names, so the
  * rule text can sit next to the number of days the deadline uses. Bases that
- * cite another rule book (NLRC, CTA) resolve to nothing.
+ * cite another rule book (NLRC, CTA) resolve to nothing. `linkToLibrary` is
+ * whether the firm has the Library installed; without it there is no page to
+ * link to.
  */
 export async function resolveProvisions(
   supabase: SupabaseClient,
   legalBases: string[],
+  opts: { linkToLibrary: boolean },
 ): Promise<Map<string, Provision[]>> {
   const wanted = new Map<string, { source: RuleSource; rule: number; section: number | null }[]>();
   for (const basis of legalBases) {
@@ -51,7 +55,7 @@ export async function resolveProvisions(
       title: r.title,
       sourceLabel: sourceLabel(r.source as RuleSource),
       excerpt: r.text.length > EXCERPT_CHARS ? `${r.text.slice(0, EXCERPT_CHARS).replace(/\s+\S*$/, '')}…` : r.text,
-      href: sectionHref(r.source as RuleSource, r.rule, r.section),
+      href: opts.linkToLibrary ? sectionHref(r.source as RuleSource, r.rule, r.section) : null,
       days: dayCountsIn(r.text),
     });
   }

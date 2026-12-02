@@ -2,15 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/session';
 import { getSupabaseServerAuthClient } from '@/lib/supabase-server';
 import { createDeadlineChain, deleteDeadlineChain } from '@/lib/legal/deadline-chains';
+import { mayEditDeadlineChains } from '@/lib/legal/deadline-access';
 
 async function assertAuth() {
   const session = await getSession();
   if (!session?.user) return null;
   return session;
-}
-
-function canEdit(role: string | undefined): boolean {
-  return ['admin', 'super_user', 'partner'].includes(role ?? '');
 }
 
 // GET /api/deadlines?matterId=X — list deadline chains + items for a matter
@@ -34,14 +31,23 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json({ data: chains ?? [] });
+  // A chain names its rule set by id; the name is the firm's own row's.
+  const setIds = [...new Set((chains ?? []).map((c) => c.rule_set_id as string))];
+  const { data: sets } = setIds.length
+    ? await supabase.from('rule_sets').select('id, name').eq('firm_id', session.firmId).in('id', setIds)
+    : { data: [] };
+  const names = new Map(((sets ?? []) as { id: string; name: string }[]).map((s) => [s.id, s.name]));
+
+  return NextResponse.json({
+    data: (chains ?? []).map((c) => ({ ...c, rule_set_name: names.get(c.rule_set_id as string) ?? null })),
+  });
 }
 
 // POST /api/deadlines — compute chain, auto-create deliverables + hearings, insert chain records
 export async function POST(req: NextRequest) {
   const session = await assertAuth();
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  if (!canEdit(session.user.role)) {
+  if (!mayEditDeadlineChains(session.user.role)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
@@ -74,7 +80,7 @@ export async function POST(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const session = await assertAuth();
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  if (!canEdit(session.user.role)) {
+  if (!mayEditDeadlineChains(session.user.role)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 

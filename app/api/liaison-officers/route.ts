@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSession } from '@/lib/session';
 import { getLiaisonOfficers } from '@/lib/queries/liaison';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 /**
  * The firm's active liaison officers, for client-side pickers
@@ -12,6 +13,8 @@ export async function GET() {
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'liaison');
+  if (notInstalled) return notInstalled;
 
   const officers = await getLiaisonOfficers(session.firmId);
   return NextResponse.json({ officers });

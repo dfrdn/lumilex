@@ -933,6 +933,7 @@ export async function loadPortalVisibleFileRows(
  */
 export async function loadPortalVisiblePaths(
   db: SupabaseClient,
+  firmId: string,
   clientId: string,
 ): Promise<Set<string>> {
   const { rows, shownDeliverableIds } = await loadPortalVisibleFileRows(db, clientId);
@@ -952,7 +953,7 @@ export async function loadPortalVisiblePaths(
       if (isFiledVersion(v) && v.file_url && !v.file_url.startsWith('http')) allowed.add(v.file_url);
     }
   }
-  const { companyIds } = await portalScope(db, clientId);
+  const { companyIds } = await portalScope(db, firmId, clientId);
   for (const batch of chunks(companyIds)) {
     const { data: papers } = await db
       .from('corporation_files')

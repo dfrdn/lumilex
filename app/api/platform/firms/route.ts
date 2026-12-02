@@ -33,7 +33,7 @@ export async function GET() {
  * `provisionFirm` — so this route validates the slug and invoice prefix
  * against the database's own CHECK regexes, refuses a domain another firm has
  * claimed, and writes the deliberately-incomplete invoice row and the
- * all-disabled integrations, because that function does. Nothing about "what a
+ * integrations (the practice areas installed, everything else off), because that function does. Nothing about "what a
  * valid firm is" is decided here.
  *
  * The first admin's password is returned once and never stored anywhere this
@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const config = parseProvisionConfig(body);
-    const result = await provisionFirmForOperator(config, adminPassword);
+    const result = await provisionFirmForOperator(config, operator, adminPassword);
 
     // Into the new firm's own log: the tenant should be able to see that the
     // platform operator created it, and when.

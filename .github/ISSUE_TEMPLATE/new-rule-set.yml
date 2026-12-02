@@ -1,0 +1,64 @@
+name: New rule set
+description: Propose the deadlines that run from a triggering event, under a rule of procedure Lumilex doesn't carry yet.
+title: "Rule set: "
+labels: [content, rule-set]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A rule set is the list of deadlines that start when something happens in a case — a summons served, a decision received. Lumilex makes a deadline chain from it on a matter. Write in plain words; a maintainer turns this into the rule set file and checks it with you. Nothing you write here is published until a person has checked it.
+  - type: input
+    id: name
+    attributes:
+      label: What should this rule set be called?
+      placeholder: Receipt of Adverse Judgment
+    validations:
+      required: true
+  - type: input
+    id: trigger
+    attributes:
+      label: What starts the clock?
+      placeholder: Date of receipt of judgment or final order
+    validations:
+      required: true
+  - type: input
+    id: matter-types
+    attributes:
+      label: Which kinds of matter does it apply to?
+      placeholder: Litigation
+    validations:
+      required: true
+  - type: textarea
+    id: deadlines
+    attributes:
+      label: Each deadline
+      description: |
+        One deadline per line: what is due; how many days, calendar or working days; after which other deadline (or "after the trigger"); the rule that says so; and "reglementary" if it cannot be extended. Start a hearing's line with "Hearing".
+      placeholder: |
+        File Notice of Appeal; 15 calendar days; after the trigger; Rule 41, Sec. 3; reglementary
+        File Appellant's Brief; 45 calendar days; after File Notice of Appeal; Rule 44, Sec. 7
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: Where is the signed copy or official edition?
+      description: The issuance and a link to the copy you read. A website's HTML alone is not enough.
+      placeholder: A.M. No. 19-10-20-SC, https://sc.judiciary.gov.ph/…
+    validations:
+      required: true
+  - type: textarea
+    id: checked-by
+    attributes:
+      label: Who checked it, and when?
+      description: One line each — name, date (YYYY-MM-DD), and whether against the signed copy or an official edition.
+      placeholder: Your name, 2026-12-01, signed copy
+    validations:
+      required: true
+  - type: checkboxes
+    id: not-html
+    attributes:
+      label: Source
+      options:
+        - label: Not from a website's HTML alone — I read the signed copy or an official edition.
+          required: true

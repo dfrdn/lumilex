@@ -16,6 +16,7 @@ import { searchEmbeddings, type EmbeddingMatch } from '@/lib/ai/embeddings';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getServiceDbForFirm } from '@/lib/tenancy/service-db';
 import { filterVisible, resolveAccessScope } from '@/lib/ai/knowledge-access';
+import { isAppInstalled } from '@/lib/apps/gate';
 import { isKeywordEligible, mergeExactFirst, stripHeadlineMarkers } from '@/lib/ai/knowledge-merge';
 import { normalizeDocumentType } from '@/lib/document-type';
 import { ruleSectionAnchor, sourceLabel } from '@/lib/rules/model';
@@ -822,7 +823,7 @@ export async function searchKnowledge(
   const seenHref = new Set<string>();
   const enriched: EnrichedResult[] = filterVisible(
     candidates,
-    await resolveAccessScope(opts.viewer, candidates),
+    await resolveAccessScope(opts.viewer, candidates, await isAppInstalled(opts.firmId, 'library')),
   )
     .filter((r) => !r.exact || (
       (!opts.matterId || r.matterId === opts.matterId) &&

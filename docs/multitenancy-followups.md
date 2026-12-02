@@ -1200,13 +1200,18 @@ benefit:
   Connection strings come from `FLEET_DB_URL_<SLUG>` in the environment or a
   gitignored `.env.fleet`; TLS verifies against the CA named by
   `FLEET_DB_CA_CERT`.
-- **Four ledger rows on the test instance map to no file**:
+- **Five ledger rows on the test instance map to no file**:
   `firm_id_insert_refusal_probe_pin_sequences`,
   `firm_id_insert_refusal_probe_final`,
-  `deliverable_status_is_finalized_pin_search_path` and
-  `revoke_call_app_api_trigger_grant`. Each amended a migration applied
-  minutes earlier, and each was folded into that migration's file — confirmed
-  by comparing the recorded SQL. The script lists them as info.
+  `deliverable_status_is_finalized_pin_search_path`,
+  `revoke_call_app_api_trigger_grant` and `apps_conflict_sqlstate_pt409`
+  (`20261128043713`). Each amended migrations applied earlier and was folded
+  into their files — confirmed by comparing the recorded SQL. The last
+  rewrote the stale-state refusals of `apply_app_change` and
+  `app_installations_guard_holders` from 40001 to PT409, after PostgREST
+  retried a 40001 for twenty minutes; it is folded into
+  `20261128_app_installations.sql`, `20261130_app_holders_guard.sql` and
+  `20261201_api_tokens.sql`. The script lists them as info.
 - **One ledger row was renamed to match its file.**
   `20260926_revoke_trigger_function_execute.sql` was applied under the name
   `20260926_revoke_trigger_function_execute`, date prefix included. That is a
@@ -1828,3 +1833,285 @@ nor the wording match exists here. Porting it properly needs:
 
 Off-cycle invoice requests (#362), which #488 files into, are already ported.
 Until this lands, finance raises the invoice for a sent report by hand.
+
+## Content formats (RFC 0001 phase 1a) — open items (2026-11-30)
+
+- **The eleven carried-over rule sets are unchecked, and say so.** They were
+  moved field for field from the deleted `RULE_SETS` constants
+  (`lib/content/rule-sets.parity.test.ts`), and nobody re-read them against
+  the signed copies when they moved. Each `data/rule-sets/*.json` therefore
+  carries an empty `checkedBy` and `"carriedOverFrom": "RULE_SETS
+  constants"` — content:check admits that marker for these eleven ids only —
+  and the Court Rules card shows "Not yet checked against its source". A
+  lawyer should check each set's periods and legal bases against the source
+  it names, add themselves under `checkedBy` with the real date, remove the
+  marker, and bump `version`.
+- **Their `sources` were taken from the legal bases the constants cited** (the
+  2019 Amendments to the Rules of Civil Procedure, the 2011 NLRC Rules, the
+  NIRC and RR No. 12-99, RA 1125 and the Revised CTA Rules, the Rule on
+  Summary Procedure). Only two carry a link; add the official edition's URL as
+  each set is checked.
+- **Unattributed custom rule sets** sit in `rule_sets_legacy_unattributed`
+  after the migration reaches an instance (its `raise notice` lists them).
+  `npx tsx scripts/reassign-rule-set.ts` lists what is waiting on each
+  instance; drop the two legacy tables once every instance shows none.
+- **Retake the demo snapshot** after `20261130_rule_sets_per_firm.sql`
+  reaches the test project: `rule_sets` and `rule_deadlines` are now seeded
+  per firm.
+
+## The public API (RFC 0001 phase 1b) — open items (2026-12-01)
+
+- **The RESTRICTIVE `app_scope_gate` is deferred, deliberately.** The
+  security design wanted a restrictive policy on every tenant table that
+  narrows an app's JWT to its scopes. Under an app's JWT it would also filter
+  what every SECURITY INVOKER trigger and function reads from tables outside
+  the scopes, so a write could fail — or half-succeed — in the silent shape
+  this codebase keeps paying for. Proving the trigger paths of ~160 tables is
+  its own PR. Until then: the app never holds a JWT (PostgREST is unreachable
+  to it), every `app/api/v1` handler is `withApi(endpoint)` with a typed scope
+  (`verify:api`), service-account roles are capped at lawyer / finance /
+  admin, and RLS still decides rows.
+- **Pruning — done in phase 1c.** `/api/cron/app-webhooks` prunes each
+  firm's `app_events` after 30 days (their deliveries go with them),
+  `api_usage_minute` after 35 and `api_idempotency_keys` after a day
+  (`pruneAppTables`, `lib/webhooks/deliver.ts`).
+- **`calendar_feed_tokens.token` is plaintext — done in section K.**
+  `20261210_calendar_feed_token_hash.sql` hashed every stored token and the
+  feed route looks up by hash only; see "Follow-ups (RFC 0001 section K)" for
+  the column still to drop.
+- **GoTrue load.** A principal's session is minted once per cold cache and
+  refreshed before it expires (`principal_sessions`, sealed). Each firm
+  instance should raise GoTrue's token-verification and refresh rate limits
+  before a firm's integrations go live.
+- **Retake the demo snapshot** once `20261201_api_tokens.sql` reaches the test
+  project: every firm gains a disabled `api_access` integration row.
+- **`updated_since`** filters on the legacy edit stamp (`notion_last_edited_at`,
+  kept by triggers) or `updated_at` where a table has one; `people` has
+  neither and refuses it.
+
+## Connected apps (RFC 0001 phase 2a) — open items (2026-11-28)
+
+- **Retake the demo snapshot after merge.** `20261204_connected_apps.sql` is
+  on the test project (`20261128112342`); every firm gained a disabled
+  `connected_apps` integration row, and `app_installations` grew columns (all
+  with defaults or nullable, so a restore tolerates them).
+- **Lifecycle events: three of four.** `app.reconsent_required` (the manifest
+  cron's wider case), `app.uninstalled` (teardown, once, before the endpoints
+  go off) and `app.suspended` (a trusted catalog's revocation, phase 3) are
+  sent to the one installation they concern, through
+  `app_events.installation_id`. `app.installed` has no endpoint to reach at
+  install time (endpoints are registered afterwards). An operator's resume
+  sends nothing: the catalog has no `app.resumed`, and the app learns it runs
+  again from its next call succeeding.
+- **No installation-level signing secret.** The spec sealed a `whsec_` at
+  install and returned it on the first code exchange; a manifest names webhook
+  hosts, not URLs, so nothing would ever be signed with it. Endpoints are
+  registered through `/api/v1/webhook-endpoints` and carry their own secrets.
+  Revisit if lifecycle events arrive by a channel with no endpoint.
+- **A wider manifest is held in `pending_manifest`, not in `status`.** Storing
+  `needs_reconsent` on the row would stop the app's accounts under the identity
+  helpers (they require an active installation) and break "tokens keep the old
+  grant". The status is computed from `pending_manifest`, as a built-in's is.
+  `resolve_app_token` returns the waiting manifest's scopes, so a call needing
+  one of them is `scope_not_granted` with the re-consent link.
+- **The token endpoint's and the manifest validator's rate limits hold across
+  instances — done in section L.** The per-installation limit on the token
+  endpoint and the validator's per-person limit are spent in the firm's
+  `rate_limit_ledger` (`consumeSharedLimit`, lib/rate-limit-shared.ts). The
+  token endpoint spends it only once the client assertion has passed, so a
+  leaked code or refresh token without the app's key cannot hold the app at
+  429 everywhere. The token endpoint's per-IP limit, checked before any firm
+  is known — and the only limit on a caller that has not authenticated — stays per
+  process (`lib/rate-limit.ts`), as the sign-in limits are. The revocation
+  endpoint has none, so it always answers 200.
+- **Probe mode.** `verify:apps` needs the dev server started with
+  `PROBE_MANIFEST_ORIGIN=http://127.0.0.1:54390`; CI that runs it must too.
+
+## Panels and actions (RFC 0001 phase 2b) — open items (2026-11-28)
+
+- **`APP_SIGNING_KEY` on every instance before merge.** Connected apps now
+  reports `platform_unconfigured` without it, so the test project's `.env.local`,
+  the demo's Vercel project and each firm's need one (an Ed25519 PKCS#8 key in
+  base64; `.env.local.example` has the one-liner). `setup:local` makes one.
+- **Actions sit in a "From your apps" card under the record, not in each
+  record's own menu.** The six detail components have no shared menu to extend;
+  a card keeps the placement identical everywhere. Moving them into the header
+  menus is a UI change to each component.
+- **`frame-src` is set on record pages only.** Every staff page gets
+  `frame-ancestors 'self'`; the spec's "other pages keep `frame-src 'self'`"
+  assumed a policy that did not exist, and the other pages frame previews
+  (signed Storage links, `blob:` PDFs, the Office viewer) a blanket `'self'`
+  would break. Narrowing them is its own change.
+- **A panel's delegate is the person's own-grant delegate.** One row per person
+  per installation, as the spec asks ("reused"); "connected for yourself" is
+  told apart by the consent trail (`findOwnGrant`), not by a column. A
+  `service_accounts.purpose` column would make it structural.
+- **Panel contexts are rate limited per installation — done in section L**
+  (1,200 a minute, in the firm's `rate_limit_ledger`), after the per-person
+  limit (120 a minute), which stays per process as a cheap first gate.
+  Opening a panel is not audited (actions are). A panel re-asks at most every
+  two seconds.
+- **A manifest refresh that only moves a panel within its host is `updated`**,
+  taken without re-consent (the placement and host are what a partner
+  approved); a new host or a new kind of record waits.
+
+## Agent apps and Suggestions (RFC 0001 phase 2c) — open items (2026-12-06)
+
+- **`20261206_agent_apps.sql` is on the test instance (`20261128155852`);
+  the fleet follows with `fleet:migrate`.** It drops
+  `agent_proposals_matter_write`, so on any instance where it has not run staff
+  can still insert or confirm a suggestion through PostgREST. Retake the demo
+  snapshot after merge: `agent_proposals` gained columns (all defaulted or
+  nullable, so a restore tolerates them).
+- **The daily ceiling is a trigger, not `consume_api_call`.** The spec put the
+  200-a-day limit in the API ledger, whose rows are per minute and cannot count
+  a day; a count read before the insert races a burst. The
+  `agent_proposals_daily_cap` trigger counts the installation's rows since
+  Manila midnight under a per-installation advisory lock, in the insert's own
+  transaction, and the route checks the same count first so a refused filing
+  opens no run. Since section L the ceiling is per firm:
+  `firms.settings.agents.proposalsPerDay` (1–5000), edited on `/platform`
+  ("Assistants' suggestions"); the trigger reads it from the filing's firm and
+  falls back to its argument, 200.
+- **Edit and accept uses its own small form**, not `AddTaskModal` and the
+  matter page's chain editor as the spec said. `AddTaskModal` creates the task
+  itself through `/api/task` and takes no starting values, so reusing it would
+  create the task outside the suggestion (no claim, no confirmation, no
+  `proposal.decided`); the chain editor likewise posts to `/api/deadlines`.
+  Teaching both an `initial` and an `onSubmit` would let the suggestion screen
+  reuse them.
+- **A decision claims the row with `decided_at`** (a two-minute lease) before
+  the executor runs, so a double accept executes once; the spec's
+  `update … where status = 'pending'` after executing would run the executor
+  twice under a race. A request that dies holding a claim blocks the
+  suggestion for two minutes.
+- **Only a service principal files.** A delegate (a person's own grant) or a
+  panel's token is refused `agent_not_permitted`: agents act on their own
+  initiative, which a person's grant is not. Manifests with agents must use
+  `principal` `service` or `both`.
+- **The Suggestions screen belongs to Connected apps.** It is gated on that
+  app, as are `/api/agent-proposals/*`; a built-in agent's suggestions, should
+  one file again, would need the screen moved to a system app.
+- **The sidebar's Suggestions link** is drawn for every dashboard role that can
+  open it; the count is computed on the person's own client for all of them
+  (the spec named lawyers and partners).
+- **Screenshots.** The dashboard sidebar now carries **Suggestions** under
+  Calendar for firms with Connected apps; sidebar captures in
+  `docs/guides/capture/manifest.md` taken with it on will show it. No new
+  screen was captured.
+
+## The catalog (RFC 0001 phase 3) — open items (2026-12-08)
+
+- **`20261208_app_catalogs.sql` is on the test instance (`20261128200403`);
+  the fleet follows with `fleet:migrate`.** It changes `import_rule_set` (another
+  publisher's content set is refused), so `content:import` on an instance
+  without it would still overwrite one. No seeded table changed: the demo
+  snapshot does not need retaking for it.
+- **The catalog repository and `lumilex.co/apps` are not built.** The spec's
+  `dfrdn/lumilex-apps` (listings, publisher proofs by well-known file or DNS,
+  the review checklist, CI that pins digests and signs with an Actions secret)
+  and the directory in `~/Dev/lumilex-site` live outside this repository.
+  `docs/developers/catalog.md` is the format they build to, and
+  `scripts/catalog-sign.ts` makes a key and signs a catalog by hand until the
+  CI exists.
+- **`lib/platform/known-catalogs.ts` names an address that does not serve a
+  catalog yet** (`https://apps.lumilex.co/catalog.json`, keys at
+  `/keys.json`). Point it at the real catalog when it exists; it never carries
+  a key.
+- **`install_url` is a catalog field the spec's example did not have.** "Redirect
+  to the app's install URL" needs one, and the manifest has none; the instance
+  appends `?lumilex=<firm origin>` so the app knows where to start
+  authorization. It must be on the app's own host.
+- **Revocations come from every switched-on catalog's last good copy, expired
+  or not**, so a catalog that stops being re-signed stops offering apps but
+  never un-revokes one. An operator resumes a suspended installation from the
+  firm's page once no trusted catalog revokes its version (section K); short of
+  that, a partner removes it and installs a fixed version.
+- **Suspension covers connected apps.** A content pack's revocation is
+  recorded in `platform_app_policy` but changes nothing in a firm: its rule
+  sets are the firm's rows, and deadline chains name them. Removing a pack is
+  not built either, for the same reason.
+- **Content packs install without Connected apps.** They send nothing and run
+  no code, so the catalog shows them to every firm; connected entries show as
+  unavailable without Connected apps. The cron fans out over `connected_apps`
+  as the spec says, so a pack-only firm is never visited — nothing in it needs
+  the visit.
+- **Live isolation for the catalog cron** is cron-probe's fan-out visibility
+  (a firm without the feature skipped, one with it run, in the same response);
+  there is no poisoned fixture for it, because `applyCatalogState` parses
+  nothing a firm can store.
+- **The authorize page answers 200 with the refusal on it**; only its POST
+  answers 403 `manifest_url_installs_disabled` (a page cannot carry a status).
+  The apps probe asserts both.
+- **`docs/self-hosting.md`'s job table** has the catalog cron, and — since
+  section K — the webhook and manifest crons from phases 1c and 2a.
+
+## Follow-ups (RFC 0001 section K) — open items (2026-11-30)
+
+- **`20261210_calendar_feed_token_hash.sql` is on the local stack only; apply
+  it to the test instance and read its version into the map** (the entry
+  carries a placeholder, `20261210990001`). It revokes the table's API grants,
+  makes `token` nullable and `token_hash` required, keeps the hash in step
+  with any plaintext write by trigger (so the demo, building main against the
+  test instance, keeps minting and rotating feeds before this code merges),
+  and adds a CHECK that a row never holds the plaintext beside the sealed copy.
+- **Drop `calendar_feed_tokens.token`** in a later migration, once every
+  instance has run this one long enough for its subscribers' owners to have
+  opened Settings. Until then a row stored before hashing keeps its plaintext
+  (beside the hash the migration computed) until its owner's first
+  `GET /api/me/calendar-feed` seals it. The drop must not wait on every owner:
+  a row left with plaintext and no sealed copy shows as `unreadable` once the
+  column is gone, and the person replaces the link. Before dropping, count the
+  rows still holding `token` and say so in the migration.
+- **A feed whose sealed copy does not open** (an instance whose
+  `INTEGRATION_CREDS_KEY` was rotated without re-sealing) keeps working for
+  its subscribers; Settings shows "replace it to get a new link". Re-sealing
+  on rotation is the same chore as for `firm_integrations.credentials_enc`.
+- **The Tasks list narrowed, deliberately (decided 2026-12-01).** It used to
+  read every open task in the firm through the scoped service client, so a
+  lawyer saw tasks on matters they could not open. Read through `lib/core` it
+  is the person's RLS view plus the tasks assigned to them. Partners (and the
+  other roles `has_matter_access` admits to every matter: admin, super_user,
+  finance, the liaison roles) still see every task on every matter; a lawyer
+  sees the tasks on matters whose team they are on, and any task assigned to
+  them. A firm-wide read for all staff was built and taken out: as an RLS
+  policy it would also have reached global search and every other authed read
+  of `tasks`. A task with no matter (`tasks.matter_id` is nullable; the
+  firm-bound `has_matter_access` needs the matter row) is read by the roles
+  that read every matter since section L
+  (`20261212_tasks_matterless_select.sql`); a lawyer reads one only when it is
+  assigned to them. No JWT writes one (`tasks_matter_write` needs the
+  matter), so `updateTask` writes it through the firm's scoped client once
+  `personMayUpdateTask` has passed — the Done checkbox for an assignee, or a
+  partner, admin or super_user. Whether finance and the liaison roles should
+  close one they are not assigned (today: 403) is open.
+- **`/admin/tasks`, `/admin/my-tasks` and `/finance/my-tasks` are not
+  adopted.** They are Tasks pages in the admin and finance shells and still
+  read tasks their own way; moving them onto `listAllTasks` is the next step,
+  with their own paths added to `ADOPTED`.
+- **Resume covers connected apps only.** Nothing else is ever suspended (a
+  catalog's revocation of a content pack changes nothing in a firm), so the
+  route refuses any other kind (`not_connected`). It sends no lifecycle event
+  and does not re-read the manifest; the daily manifest cron picks the app up
+  again with its other active installations.
+
+## Follow-ups (RFC 0001 section L) — open items (2026-12-04)
+
+- **Three migrations are on the test instance; the fleet follows with
+  `fleet:migrate`:** `20261212_tasks_matterless_select.sql` (`20261201171840`),
+  `20261212_rate_limit_ledger.sql` (`20261201171850`) and
+  `20261212_proposals_ceiling_per_firm.sql` (`20261201171858`). The first also
+  drops `tasks_staff_select` if a local stack still carries it from section
+  K's review (it never reached the test instance). No seeded table changed:
+  the demo snapshot does not need retaking.
+- **The context route's per-person limit stays per process.** Only its new
+  per-installation limit is shared: two ledger round trips on every panel
+  open would double the database work of the busiest app route for a limit
+  whose job is to stop one runaway tab. Move it to the ledger if a person
+  is ever seen getting past it by landing on several instances.
+- **The token-exchange grant (panel contexts) has only the per-IP limit.**
+  The context it spends was minted by the context route, which is limited
+  per installation, and each context is single-use.
+- **A refused call still counts in the ledger**, so a caller retrying in a
+  tight loop stays refused until the window ends rather than slipping one
+  call through each time another expires.

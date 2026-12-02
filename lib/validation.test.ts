@@ -9,6 +9,7 @@ import {
   onAccountPaymentSchema,
   setPasswordSchema,
   createMeetingSchema,
+  internalAppPatchSchema,
 } from './validation';
 
 describe('dateSchema', () => {
@@ -153,5 +154,19 @@ describe('sidebarLayoutSaveSchema', () => {
   it('refuses a URL and an unknown area', () => {
     expect(sidebarLayoutSaveSchema.safeParse({ ...ok, choices: { pins: ['https://example.com/x'], hides: [] } }).success).toBe(false);
     expect(sidebarLayoutSaveSchema.safeParse({ ...ok, area: 'portal' }).success).toBe(false);
+  });
+});
+
+describe('internalAppPatchSchema', () => {
+  it('leaves out what the caller left out: a scopes-only change keeps the hosts and events', () => {
+    const parsed = internalAppPatchSchema.parse({ scopes: ['matters:read'] });
+    expect(parsed).toEqual({ scopes: ['matters:read'] });
+    expect(parsed.webhookHosts).toBeUndefined();
+    expect(parsed.eventTypes).toBeUndefined();
+  });
+
+  it('still checks a host it is given', () => {
+    expect(internalAppPatchSchema.safeParse({ webhookHosts: ['not a host'] }).success).toBe(false);
+    expect(internalAppPatchSchema.parse({ webhookHosts: ['Hooks.Example.com'] }).webhookHosts).toEqual(['hooks.example.com']);
   });
 });

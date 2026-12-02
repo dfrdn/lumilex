@@ -27,6 +27,8 @@ interface RunOptions {
   triggeredBy?: string | null;
   /** Anything useful for reproducing the run (batch limit, chat id, ...). */
   input?: Record<string, unknown>;
+  /** For an app's agent: the installation it runs in, whose switch its tier includes. */
+  installationId?: string;
 }
 
 /**
@@ -41,7 +43,10 @@ export async function withAgentRun<T>(
   opts: RunOptions,
   body: (run: RunHandle) => Promise<T>,
 ): Promise<T> {
-  const agent = await getAgent(agentId);
+  const agent = await getAgent(
+    agentId,
+    opts.installationId ? { firmId: opts.firmId, installationId: opts.installationId } : undefined,
+  );
   if (isDisabled(agent)) throw new AgentDisabledError(agentId);
 
   const supabase = getServiceDbForFirm(opts.firmId);

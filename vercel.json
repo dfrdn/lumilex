@@ -52,6 +52,18 @@
     {
       "path": "/api/sla/evaluate",
       "schedule": "0 23 * * *"
+    },
+    {
+      "path": "/api/cron/app-webhooks",
+      "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/cron/app-manifests",
+      "schedule": "30 18 * * *"
+    },
+    {
+      "path": "/api/cron/app-catalog",
+      "schedule": "0 18 * * *"
     }
   ]
 }

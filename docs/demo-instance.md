@@ -34,9 +34,9 @@ ones also refuse a firm not marked `settings.demo.enabled`.
 2. **Library.** The handbook seeds, each with the firm slug:
    `npx tsx scripts/seed-guide-lawyers.ts demo` and the other `seed-guide-*`,
    `seed-playbook-*`, `seed-protocols` and `seed-style-guide` scripts, and
-   `npx tsx scripts/seed-evidence-rules.ts --firm demo`. Then the Rules of
-   Court: `npx tsx scripts/import-rules-of-court.ts demo` (it embeds every
-   section, so it needs `VOYAGE_API_KEY`).
+   `npx tsx scripts/seed-evidence-rules.ts --firm demo`. Then the content:
+   `npm run content:import -- demo` loads the deadline rule sets, the Rules of
+   Court and the codes (it embeds every section, so it needs `VOYAGE_API_KEY`).
 3. **AI pass**, with `npm run dev` up: `npx tsx scripts/demo/ai-pass.ts`. It
    drives the app's own per-firm cron handlers — file analyses, matter
    summaries and health, embeddings — until nothing is pending, then distils
@@ -78,6 +78,11 @@ Run it by hand with `select demo_snapshot.invoke('reset');`.
 Restore tolerates drift — a column added since takes its default, a dropped
 table is skipped — but a new NOT NULL column without a default fails the
 restore, and the demo stays as visitors left it until someone retakes it.
+A new tenant table is emptied by every restore until a snapshot includes it:
+restore deletes the firm's rows from it and has nothing to put back. After
+`20261128_app_installations.sql` that turns every app off (a switch that is on
+with no installation behind it reads as needing approval), so retake the
+snapshot right after that migration reaches the test project.
 
 ## Deploying
 
@@ -136,7 +141,7 @@ The sign-in, and the refusals in [lib/demo/guard.ts](../lib/demo/guard.ts):
   super_user staff row with a login. A refusal lands on the plain login page.
 - Refused for the demo firm: creating or editing user accounts, setting or
   changing a password, inviting, removing or re-inviting portal users, editing
-  rule sets and other global reference tables, and changing profile photos
+  global reference tables, and changing profile photos
   (the `avatars` bucket is public).
 - Every model call is counted against the ceiling; past it, AI routes answer
   429 with "This workspace has used its AI allowance for now."

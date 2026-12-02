@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { FONT_SETS, DEFAULT_FONT_SET } from '@/lib/pdf/fonts';
-import { FEATURE_KEYS } from '@/lib/firm/feature-shape';
+import { FEATURE_KEYS, isPracticeAreaKey } from '@/lib/firm/feature-shape';
 import NewFirmForm from '@/components/platform/NewFirmForm';
 
 export const metadata: Metadata = { title: 'New firm' };
@@ -39,7 +39,7 @@ export default function NewFirmPage() {
         </p>
       </div>
 
-      <NewFirmForm fontSets={fontSets} featureKeys={[...FEATURE_KEYS]} defaultFontSet={DEFAULT_FONT_SET} />
+      <NewFirmForm fontSets={fontSets} featureKeys={FEATURE_KEYS.filter((key) => !isPracticeAreaKey(key))} defaultFontSet={DEFAULT_FONT_SET} />
     </>
   );
 }

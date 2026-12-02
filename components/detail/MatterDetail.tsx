@@ -27,6 +27,7 @@ import MatterRelevantFromCorpus from '../MatterRelevantFromCorpus';
 import CourtRulesWrapper from './CourtRulesWrapper';
 import MatterCases from '@/components/cases/MatterCases';
 import { getCasesForMatter } from '@/lib/queries/cases';
+import { resolveFeatureFlags } from '@/lib/firm/features';
 import { CASE_EDITORS } from '@/lib/cases/api';
 import MatterFiles from './MatterFiles';
 import MatterFileRequests from './MatterFileRequests';
@@ -109,6 +110,7 @@ export default async function MatterDetail({ id }: { id: string }) {
   const onMatterTeam = !!currentPersonId && matter.teamPersonIds.includes(currentPersonId);
   const canEditExhibits = isAdmin || ((userRole === 'lawyer' || userRole === 'partner') && onMatterTeam);
 
+  const casesInstalled = (await resolveFeatureFlags(session.firmId)).cases;
   const [[tasks, meetings, hearings, deliverables, files, filings, filedCopies, relatedMatters, siblingMatters, groupMemberIds], teamPeople, cases] =
     await Promise.all([
       Promise.allSettled([
@@ -134,7 +136,7 @@ export default async function MatterDetail({ id }: { id: string }) {
       matter.teamPersonIds.length > 0
         ? resolvePersonIds(session.firmId, matter.teamPersonIds)
         : new Map<string, { personId: string; initials: string; position: string; avatarUrl: string | null; active: boolean }>(),
-      getCasesForMatter(id),
+      casesInstalled ? getCasesForMatter(id) : Promise.resolve([] as Awaited<ReturnType<typeof getCasesForMatter>>),
     ]);
 
   const taskList = tasks as NotionTaskDetail[];
@@ -295,7 +297,7 @@ export default async function MatterDetail({ id }: { id: string }) {
           {/* AI Summary */}
           <MatterSummary matterId={id} />
 
-          {(cases.length > 0 || isDisputeMatter) && (
+          {casesInstalled && (cases.length > 0 || isDisputeMatter) && (
             <MatterCases
               cases={cases}
               canStart={isDisputeMatter && CASE_EDITORS.includes(userRole ?? '')}

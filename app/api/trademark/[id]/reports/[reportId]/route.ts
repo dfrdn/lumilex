@@ -5,6 +5,7 @@ import { loadOutboundIdentity } from '@/lib/firm/outbound-identity';
 import { getSupabaseServerAuthClient } from '@/lib/supabase-server';
 import { signStoragePaths } from '@/lib/storage-sign';
 import { attachmentName } from '@/lib/trademarks/report-attachments';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 /**
  * GET /api/trademark/[id]/reports/[reportId]
@@ -16,6 +17,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'trademarks');
+  if (notInstalled) return notInstalled;
   const { id, reportId } = await params;
 
   // The mark is read on the person's JWT: one they can't see has no reports to show.

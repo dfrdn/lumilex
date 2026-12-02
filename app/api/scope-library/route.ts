@@ -6,6 +6,7 @@ import { logAudit, getClientIP } from '@/lib/audit';
 import { scopeTemplateSaveSchema } from '@/lib/scope-library/schema';
 import { loadScopeTemplates } from '@/lib/scope-library/load';
 import { nextSortOrder } from '@/lib/scope-library/order';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 // The scope library is a partner tool, not a finance one — it moved out of
 // /admin alongside the proposal pipeline it feeds.
@@ -21,6 +22,8 @@ export async function GET() {
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'intake');
+  if (notInstalled) return notInstalled;
   return NextResponse.json({ templates: await loadScopeTemplates(session.firmId) });
 }
 
@@ -39,6 +42,8 @@ export async function PUT(req: NextRequest) {
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'intake');
+  if (notInstalled) return notInstalled;
   if (!EDIT_ROLES.has(session.user.role ?? '')) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }

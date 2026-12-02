@@ -8,6 +8,7 @@ import { logAudit, getClientIP } from '@/lib/audit';
 import { engagementProposalContentSchema } from '@/lib/engagement-proposal/schema';
 import { buildProposalPackage } from '@/lib/pdf/proposal-package';
 import type { EngagementProposalRow } from '@/lib/engagement-proposal/types';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 // The full package renders the letter, up to four fee schedules, and the
 // firm profile, then merges them.
@@ -48,6 +49,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'intake');
+  if (notInstalled) return notInstalled;
   if (!PIPELINE_ROLES.has(session.user.role ?? '')) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }

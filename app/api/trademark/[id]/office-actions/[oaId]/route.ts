@@ -6,6 +6,7 @@ import { logAudit, getClientIP } from '@/lib/audit';
 import { validateBody, officeActionPatchSchema } from '@/lib/validation';
 import { manilaToday } from '@/lib/dates';
 import { isNational } from '@/lib/trademark-deadlines';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 const COLUMN = {
   kind: 'kind',
@@ -26,6 +27,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'trademarks');
+  if (notInstalled) return notInstalled;
 
   const validation = await validateBody(req, officeActionPatchSchema);
   if (!validation.success) return validation.response;

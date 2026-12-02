@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/session';
 import { getServiceDbForFirm } from '@/lib/tenancy/service-db';
+import { getSupabaseServerAuthClient } from '@/lib/supabase-server';
+import { coreContextForSession } from '@/lib/core/context';
+import { getTask } from '@/lib/core/tasks';
+import { ApiProblem } from '@/lib/api/v1/problem';
 import {
-  getTaskById, getDeliverableById, getHearingById,
+  taskDetail, getDeliverableById, getHearingById,
   getFilingById, getMeetingById, getFileById,
   getDeliverableVersions, getDeliverableActions, getDeliverableComments,
 } from '@/lib/queries/detail';
@@ -68,7 +72,17 @@ export async function GET(req: NextRequest) {
   let comments: any[] | undefined;
 
   switch (entity) {
-    case 'tasks': data = await getTaskById(id, session.firmId); break;
+    case 'tasks': {
+      // lib/core/tasks on the person's own client, with the assignee rule the
+      // Tasks pages hold.
+      const ctx = coreContextForSession(session, await getSupabaseServerAuthClient(), 'tasks');
+      const task = await getTask(ctx, id, { assigneeDb: getServiceDbForFirm(session.firmId) }).catch((err: unknown) => {
+        if (err instanceof ApiProblem && err.code === 'not_found') return null;
+        throw err;
+      });
+      data = task ? await taskDetail(task, session.firmId) : null;
+      break;
+    }
     case 'deliverables': {
       // Fetch deliverable + activity in parallel — the pane shows version history
       // and latest submission, so we bundle them here to avoid a second round-trip.

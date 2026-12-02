@@ -4,6 +4,7 @@ import { getSupabaseServerAuthClient } from '@/lib/supabase-server';
 import { getServiceDbForFirm } from '@/lib/tenancy/service-db';
 import { getClientIP } from '@/lib/audit';
 import { canSwitchPortal, portalSwitchPreview } from '@/lib/portal/switch-access';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 /**
  * What the client will see once this is switched on, for the person deciding.
@@ -13,6 +14,8 @@ import { canSwitchPortal, portalSwitchPreview } from '@/lib/portal/switch-access
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
 
   const { id } = await params;
   const authed = await getSupabaseServerAuthClient();

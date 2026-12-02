@@ -11,6 +11,11 @@ export type CodeUnit = 'article' | 'section';
 export type ProvisionStatus = 'in_force' | 'repealed';
 export type ProvisionChange = 'original' | 'amended' | 'inserted' | 'repealed' | 'renumbered';
 
+/**
+ * What a code is, apart from its text. It lives in the code's own file
+ * (data/codes/<code>.json, `meta`), which is what registers the code; a
+ * firm's `legal_codes` row carries the same fields once it is imported.
+ */
 export interface CodeMeta {
   id: string;
   title: string;
@@ -25,36 +30,6 @@ export interface CodeMeta {
   sourceUrl: string;
   position: number;
 }
-
-/** The codes the Library carries, in display order. */
-export const CODES: Record<string, CodeMeta> = {
-  labor: {
-    id: 'labor',
-    title: 'Labor Code of the Philippines',
-    shortTitle: 'Labor Code',
-    instrument: 'Presidential Decree No. 442',
-    enactedOn: '1974-05-01',
-    effectiveOn: '1974-11-01',
-    unit: 'article',
-    edition: 'DOLE Edition 2022, as amended and renumbered (Department Advisory No. 01, s. 2015)',
-    sourceLabel: 'Department of Labor and Employment',
-    sourceUrl: 'https://dole.gov.ph/labor-code-of-the-philippines-2/',
-    position: 10,
-  },
-  rcc: {
-    id: 'rcc',
-    title: 'Revised Corporation Code of the Philippines',
-    shortTitle: 'Revised Corporation Code',
-    instrument: 'Republic Act No. 11232',
-    enactedOn: '2019-02-20',
-    effectiveOn: null,
-    unit: 'section',
-    edition: 'As enacted, from the signed copy of the law',
-    sourceLabel: 'Republic Act No. 11232 (signed copy)',
-    sourceUrl: 'https://lawphil.net/statutes/repacts/ra2019/pdf/ra_11232_2019.pdf',
-    position: 20,
-  },
-};
 
 export function codeSlug(codeId: string): string {
   return `legal-code-${codeId}`;

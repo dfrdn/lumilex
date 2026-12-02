@@ -3,6 +3,7 @@ import { getSession } from '@/lib/session';
 import { getServiceDbForFirm } from '@/lib/tenancy/service-db';
 import { getSupabaseServerAuthClient } from '@/lib/supabase-server';
 import { reportUploadPath } from '@/lib/trademarks/report-attachments';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 const ALLOWED_ROLES = new Set(['admin', 'lawyer', 'partner', 'super_user']);
 const MAX_BYTES = 25 * 1024 * 1024;
@@ -18,6 +19,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'trademarks');
+  if (notInstalled) return notInstalled;
   if (!ALLOWED_ROLES.has(session.user.role ?? '')) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }

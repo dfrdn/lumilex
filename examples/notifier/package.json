@@ -1,0 +1,13 @@
+{
+  "name": "lumilex-notifier-example",
+  "version": "0.1.0",
+  "private": true,
+  "description": "An outside service built on the Lumilex public API and webhooks: posts a line to a chat when a hearing is set or moved, or a deliverable is filed.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.6"
+  },
+  "scripts": {
+    "start": "node --experimental-strip-types src/server.ts"
+  }
+}

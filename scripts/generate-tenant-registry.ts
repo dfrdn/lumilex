@@ -37,8 +37,15 @@ const GLOBAL_TABLES = [
   // 20260824_platform_operators.sql). tenant_tables() therefore never returns
   // it, and without a listing here the fail-closed facade throws on it.
   'platform_operators',
-  'rule_deadlines',
-  'rule_sets',
+  // The instance's block list (20261128_platform_app_policy.sql): a fact about
+  // the instance, not a tenant. Read in lib/apps/instance-policy.ts.
+  'platform_app_policy',
+  // The catalogs the operator trusts, their verified copies, and the
+  // instance's settings (20261208_app_catalogs.sql). Read in
+  // lib/apps/catalog-store.ts and instance-policy.ts.
+  'platform_catalog_cache',
+  'platform_catalogs',
+  'platform_settings',
 ];
 
 function toSetLiteral(names: string[]): string {

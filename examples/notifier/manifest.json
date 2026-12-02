@@ -1,0 +1,71 @@
+{
+  "manifestVersion": 1,
+  "id": "com.example.notifier.hearing-notifier",
+  "version": "0.1.0",
+  "name": "Hearing notifier",
+  "publisher": {
+    "name": "Example Publisher",
+    "url": "https://notifier.example.com",
+    "email": "support@notifier.example.com"
+  },
+  "description": "Posts one line to your team chat when a hearing is set or moved, or a deliverable is filed. It reads the hearing or deliverable through the Lumilex API to write the line, and keeps nothing.",
+  "homepage": "https://notifier.example.com",
+  "privacyPolicy": "https://notifier.example.com/privacy",
+  "support": "https://notifier.example.com/support",
+  "icon": {
+    "png_base64": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoUlEQVR42u3agRGAIAxDUSZxFsdy+ziBx4lg2/BzDuC7Kkq0HedV+mgAAAAAAAAAAACJAZKKAdRLXoDeJBdAo0kB0LcEAzQjYQDNSwBAswMg9OyHDVsCtDIAAABYDNDiMAEAAADwMlcBwIYmAaD8ntihlXDohRyaOYdu1KSdNvk+8DSKYoAfLh4AQ/cxEwCwyyrk8BzgVwMAAAAAAADAH3ADNpt5wZDWJRYAAAAASUVORK5CYII="
+  },
+  "redirectUris": [
+    "https://notifier.example.com/oauth/callback"
+  ],
+  "jwks": {
+    "keys": [
+      {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "HVXm_AgjXW0QNv22yZx8H0PbkAyJ-pELRNUOcR7sDeI",
+        "kid": "notifier-2026-12",
+        "use": "sig",
+        "alg": "EdDSA"
+      }
+    ]
+  },
+  "principal": "service",
+  "serviceRole": "lawyer",
+  "scopes": [
+    {
+      "scope": "calendar:read",
+      "why": "To say which hearing was set or moved, and when."
+    },
+    {
+      "scope": "deliverables:read",
+      "why": "To name the deliverable that was filed."
+    },
+    {
+      "scope": "matters:read",
+      "why": "To name the matter of a hearing outside the two months of calendar it reads."
+    },
+    {
+      "scope": "webhooks:manage",
+      "why": "To register the one endpoint it receives events on."
+    }
+  ],
+  "disclosures": [
+    {
+      "id": "team-chat",
+      "to": "Your team chat (the chat service you configure)",
+      "what": "One line per event: the hearing or deliverable name, its matter's name, and the hearing's date and time.",
+      "purpose": "So the team sees new hearings and filings without opening Lumilex.",
+      "retention": "As long as your chat service keeps messages.",
+      "location": "Wherever your chat service holds messages"
+    }
+  ],
+  "webhookHosts": [
+    "notifier.example.com"
+  ],
+  "events": [
+    "hearing.scheduled",
+    "hearing.rescheduled",
+    "deliverable.filed"
+  ]
+}

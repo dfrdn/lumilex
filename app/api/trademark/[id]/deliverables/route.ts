@@ -14,6 +14,7 @@ import {
   deliverableName, deliverableOptions, isDeliverableAction, markDeliverableClassification, matterForStep, stepLabel,
 } from '@/lib/trademarks/deliverables';
 import { CLOSED_STATUSES, DELIVERABLE_STATUS, DELIVERABLE_STATUS as S, isFinalized } from '@/lib/deliverable-status';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 const COLUMNS = 'notion_id, name, status, external_due_date, date_done, trademark_action, trademark_office_action_id, type, currently_with_ids, created_time';
 
@@ -43,6 +44,8 @@ async function loadMark(id: string) {
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'trademarks');
+  if (notInstalled) return notInstalled;
 
   const { id } = await params;
   const { supabase, mark } = await loadMark(id);
@@ -92,6 +95,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'trademarks');
+  if (notInstalled) return notInstalled;
 
   const validation = await validateBody(req, trademarkDeliverableSchema);
   if (!validation.success) return validation.response;

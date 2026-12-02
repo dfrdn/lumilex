@@ -38,6 +38,14 @@ import {
   type FeatureReason,
 } from '@/lib/firm/features';
 import { sealSecretBag } from '@/lib/firm/secrets';
+import { loadLiveInstallations } from '@/lib/apps/installations';
+import { loadBlockedApps, loadRevocations } from '@/lib/apps/instance-policy';
+import { RESUME_REFUSAL_TEXT, resumeRefusal, type ResumeRefusal } from '@/lib/apps/catalog-apply';
+import { tellInstallers } from '@/lib/apps/manifest-refresh';
+import { storedManifest } from '@/lib/apps/state';
+import { featureBlocked, featureConsent } from '@/lib/apps/feature-consent';
+import { appsOnFeature } from '@/lib/apps/install-unit';
+import type { AppCategory } from '@/lib/apps/manifest';
 
 // ── Invoice settings ─────────────────────────────────────────────────
 
@@ -94,12 +102,16 @@ export async function saveInvoiceSettings(
 
 export interface OperatorFeatureRow {
   key: FeatureKey;
+  /** The Apps page's category of the key's apps, so the list groups as the firm sees it. */
+  category: AppCategory;
   /** Level 1: `firms.settings.features[key] === true`. */
   entitled: boolean;
   /** Level 2: a `firm_integrations` row exists… */
   registered: boolean;
-  /** …and its switch is on. */
+  /** …and its switch is on: the firm's install, never the operator's to write. */
   enabled: boolean;
+  /** Who installed the key's apps and when, read-only. Null when nothing is installed. */
+  installation: OperatorInstallation | null;
   /** The non-secret half of the row. */
   config: Record<string, unknown>;
   /** True when the firm declared the platform app to be its own. */
@@ -116,6 +128,13 @@ export interface OperatorFeatureRow {
   /** The guard's own answer, from `evaluateFeature` — not a re-derivation. */
   available: boolean;
   reason: FeatureReason;
+}
+
+export interface OperatorInstallation {
+  apps: string[];
+  origin: 'consent' | 'provisioned' | 'migrated';
+  installedByName: string | null;
+  installedAt: string;
 }
 
 /**
@@ -140,7 +159,15 @@ export async function readFeatureRows(
   firmId: string,
   entitlements: Record<string, boolean>,
 ): Promise<OperatorFeatureRow[]> {
-  const integrations = await loadFirmIntegrations(firmId);
+  const [integrations, installations, blockedApps] = await Promise.all([
+    loadFirmIntegrations(firmId),
+    loadLiveInstallations(firmId),
+    loadBlockedApps(),
+  ]);
+  const installers = await personNames(
+    firmId,
+    [...installations.values()].map((i) => i.installedBy).filter((id): id is string => !!id),
+  );
 
   return FEATURE_KEYS.map((key) => {
       const integration = integrations.get(key) ?? null;
@@ -149,13 +176,27 @@ export async function readFeatureRows(
         entitled: entitlements[key] === true,
         integration,
         platformConfigured: isPlatformConfigured(key),
+        blocked: featureBlocked(key, blockedApps),
+        consent: featureConsent(key, installations),
       });
+      const installed = appsOnFeature(key)
+        .map((app) => installations.get(app.id))
+        .filter((i): i is NonNullable<typeof i> => !!i);
 
       return {
         key,
+        category: appsOnFeature(key)[0]?.category ?? 'integrations',
         entitled: entitlements[key] === true,
         registered: integration !== null,
         enabled: integration?.enabled === true,
+        installation: installed.length === 0
+          ? null
+          : {
+              apps: installed.map((i) => i.appId),
+              origin: installed[0].origin,
+              installedByName: installed[0].installedBy ? installers.get(installed[0].installedBy) ?? null : null,
+              installedAt: installed[0].installedAt,
+            },
         config: integration?.config ?? {},
         usesPlatformEnv: usesPlatformEnv(integration),
         byo: requirements.byo,
@@ -170,6 +211,16 @@ export async function readFeatureRows(
   });
 }
 
+async function personNames(firmId: string, personIds: string[]): Promise<Map<string, string>> {
+  if (personIds.length === 0) return new Map();
+  const { data, error } = await getServiceDbForFirm(firmId)
+    .from('team')
+    .select('person_id, name')
+    .in('person_id', [...new Set(personIds)]);
+  if (error) throw new Error(`team read failed: ${error.message}`);
+  return new Map(((data ?? []) as { person_id: string; name: string }[]).map((r) => [r.person_id, r.name]));
+}
+
 /**
  * The plain-English reason a feature is off, in the operator's terms.
  * Pure, so it is testable and so the wording lives in one place.
@@ -182,8 +233,12 @@ export function featureReasonText(reason: FeatureReason): string {
       return 'Not entitled — the firm is not signed up for this feature';
     case 'not_registered':
       return 'No firm_integrations row — an unregistered feature is off, never unrestricted';
+    case 'blocked_on_instance':
+      return 'Blocked on this instance (Apps → block list)';
     case 'switched_off':
-      return 'Registered but switched off';
+      return 'Registered, not installed — a partner installs it from the firm’s Apps page';
+    case 'needs_reconsent':
+      return 'Installed, but what it sends out changed — a partner has to approve it again';
     case 'platform_unconfigured':
       return 'The platform environment this feature depends on is not configured';
     case 'credentials_missing':
@@ -209,20 +264,6 @@ async function ensureIntegrationRow(firmId: string, key: FeatureKey): Promise<vo
     .from('firm_integrations')
     .insert({ feature: key, enabled: false, config: {} });
   if (insertErr) throw new Error(`firm_integrations insert failed: ${insertErr.message}`);
-}
-
-/** Level 2's second half: the switch on the integration record itself. */
-export async function setIntegrationEnabled(
-  firmId: string,
-  key: FeatureKey,
-  enabled: boolean,
-): Promise<void> {
-  await ensureIntegrationRow(firmId, key);
-  const { error } = await getServiceDbForFirm(firmId)
-    .from('firm_integrations')
-    .update({ enabled })
-    .eq('feature', key);
-  if (error) throw new Error(`firm_integrations update failed: ${error.message}`);
 }
 
 /**
@@ -295,4 +336,137 @@ export async function clearIntegrationSecrets(firmId: string, key: FeatureKey): 
     .update({ credentials_enc: null })
     .eq('feature', key);
   if (error) throw new Error(`firm_integrations update failed: ${error.message}`);
+}
+
+// ── Installed apps ───────────────────────────────────────────────────
+
+export interface OperatorInstalledApp {
+  appId: string;
+  status: string;
+  origin: 'consent' | 'provisioned' | 'migrated';
+  installedByName: string | null;
+  installedAt: string;
+}
+
+/** A firm's live installations, read-only: the install is the firm's, never the operator's. */
+export async function readFirmInstallations(firmId: string): Promise<OperatorInstalledApp[]> {
+  const installations = [...(await loadLiveInstallations(firmId)).values()];
+  const names = await personNames(
+    firmId,
+    installations.map((i) => i.installedBy).filter((id): id is string => !!id),
+  );
+  return installations
+    .map((i) => ({
+      appId: i.appId,
+      status: i.status,
+      origin: i.origin,
+      installedByName: i.installedBy ? names.get(i.installedBy) ?? null : null,
+      installedAt: i.installedAt,
+    }))
+    .sort((a, b) => a.appId.localeCompare(b.appId));
+}
+
+// ── Suspended apps, and resuming one ─────────────────────────────────
+
+export interface OperatorSuspendedApp {
+  installationId: string;
+  appId: string;
+  name: string;
+  version: string;
+  reason: string | null;
+  /** When the row last changed: the suspension, for a suspended row. */
+  since: string;
+  /** Why Resume is refused now, or null when it would run. */
+  refusal: ResumeRefusal | null;
+  refusalText: string | null;
+}
+
+interface SuspendedRow {
+  id: string;
+  app_id: string;
+  kind: string;
+  status: string;
+  app_version: string;
+  manifest: unknown;
+  suspended_reason: string | null;
+  updated_at: string;
+}
+
+const SUSPENDED_COLUMNS = 'id, app_id, kind, status, app_version, manifest, suspended_reason, updated_at';
+
+/** The firm's suspended installations, each with whether an operator could resume it now. */
+export async function readSuspendedInstallations(firmId: string): Promise<OperatorSuspendedApp[]> {
+  const [{ data, error }, blocked, revocations] = await Promise.all([
+    getServiceDbForFirm(firmId).from('app_installations').select(SUSPENDED_COLUMNS).eq('status', 'suspended'),
+    loadBlockedApps(),
+    loadRevocations(),
+  ]);
+  if (error) throw new Error(`app_installations read failed: ${error.message}`);
+  return ((data ?? []) as SuspendedRow[])
+    .map((row) => {
+      const refusal = resumeRefusal(row, blocked.has(row.app_id), revocations.get(row.app_id)?.versions ?? null);
+      return {
+        installationId: row.id,
+        appId: row.app_id,
+        name: storedManifest(row.manifest)?.name ?? row.app_id,
+        version: row.app_version,
+        reason: row.suspended_reason,
+        since: row.updated_at,
+        refusal,
+        refusalText: refusal ? RESUME_REFUSAL_TEXT[refusal] : null,
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export type ResumeOutcome =
+  | { ok: true; appId: string; name: string; version: string; reason: string | null }
+  | { ok: false; reason: ResumeRefusal | 'not_found' };
+
+/**
+ * Let a suspended connected app run again, when nothing that suspended it
+ * still stands. The grant is untouched — the pinned manifest, the scopes and
+ * the disclosures are what a partner approved — so this widens nothing. The
+ * row is written on the condition that it is still suspended, so a partner
+ * removing the app at the same moment wins. The consent trail records the
+ * operator; the caller writes the audit row.
+ */
+export async function resumeInstallation(
+  firmId: string,
+  installationId: string,
+  operator: { authUserId: string; email: string; name: string | null },
+): Promise<ResumeOutcome> {
+  const db = getServiceDbForFirm(firmId);
+  const [{ data, error }, blocked, revocations] = await Promise.all([
+    db.from('app_installations').select(SUSPENDED_COLUMNS).eq('id', installationId).maybeSingle(),
+    loadBlockedApps(),
+    loadRevocations(),
+  ]);
+  if (error) throw new Error(`app_installations read failed: ${error.message}`);
+  const row = data as SuspendedRow | null;
+  if (!row) return { ok: false, reason: 'not_found' };
+
+  const refusal = resumeRefusal(row, blocked.has(row.app_id), revocations.get(row.app_id)?.versions ?? null);
+  if (refusal) return { ok: false, reason: refusal };
+
+  const { data: resumed, error: writeError } = await db
+    .from('app_installations')
+    .update({ status: 'active', suspended_reason: null })
+    .eq('id', row.id)
+    .eq('status', 'suspended')
+    .select('id');
+  if (writeError) throw new Error(`app_installations resume failed: ${writeError.message}`);
+  if ((resumed ?? []).length !== 1) return { ok: false, reason: 'not_suspended' };
+
+  const name = storedManifest(row.manifest)?.name ?? row.app_id;
+  const { error: consentError } = await db.from('app_consents').insert({
+    app_id: row.app_id, installation_id: row.id, action: 'unsuspend', actor_type: 'operator',
+    actor_id: operator.authUserId, actor_name: operator.name ?? operator.email, consent_hash: '', consent: {},
+  });
+  if (consentError) console.error('[platform] resume consent row failed:', consentError.message);
+
+  await tellInstallers(firmId, row.app_id, `${name} was resumed`,
+    `The instance's operator resumed ${name} (version ${row.app_version}). It runs again with what your firm approved; nothing it may see or do changed. Remove it from Apps if you no longer want it.`);
+
+  return { ok: true, appId: row.app_id, name, version: row.app_version, reason: row.suspended_reason };
 }

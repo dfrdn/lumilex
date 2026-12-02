@@ -8,6 +8,7 @@ import {
   PenTool, Reply, Save, Scale, Sparkles, X,
 } from 'lucide-react';
 import SearchableSelect from '@/components/SearchableSelect';
+import { useFeature } from '@/components/FeatureProvider';
 import SuperDocViewer, { type SuperDocViewerHandle } from '@/components/SuperDocViewer';
 import DatePickerInput from '@/components/DatePickerInput';
 
@@ -97,6 +98,7 @@ interface Props {
 }
 
 export default function DraftingStudioClient({ matters, lawyers, currentUserId, signerName }: Props) {
+  const library = useFeature('library');
   const [matterId, setMatterId] = useState('');
   const [documentType, setDocumentType] = useState('');
   const [format, setFormat] = useState<DraftFormat>('pleading');
@@ -706,7 +708,7 @@ export default function DraftingStudioClient({ matters, lawyers, currentUserId, 
               })}
             </GroundItem>
 
-            <GroundItem
+            {library && <GroundItem
               icon={<Library className="w-3.5 h-3.5" />}
               label={`Firm knowledge (${grounding.kbPages.length})`}
               ok={grounding.kbPages.length > 0}
@@ -723,7 +725,7 @@ export default function DraftingStudioClient({ matters, lawyers, currentUserId, 
                   </div>
                 );
               })}
-            </GroundItem>
+            </GroundItem>}
 
             <GroundItem
               icon={<FileText className="w-3.5 h-3.5" />}

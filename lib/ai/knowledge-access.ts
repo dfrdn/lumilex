@@ -19,11 +19,16 @@ export const FIRM_WIDE_SOURCE_TYPES: ReadonlySet<string> = new Set(['file', 'fil
 /** Library pages: checked page by page against the viewer's own RLS. */
 export const LIBRARY_SOURCE_TYPES: ReadonlySet<string> = new Set(['kb_page']);
 
+/** What the Library app shows: none of it is an answer while the firm has removed the Library. */
+export const LIBRARY_APP_SOURCE_TYPES: ReadonlySet<string> = new Set(['kb_page', 'court_rule', 'code_provision']);
+
 export interface AccessScope {
   /** Matters the viewer can read (RLS-filtered). */
   matterIds: ReadonlySet<string>;
   /** Published Library pages the viewer can read (RLS-filtered). */
   pageIds: ReadonlySet<string>;
+  /** Whether the firm has the Library installed. */
+  library: boolean;
 }
 
 export interface AccessCheckable {
@@ -34,6 +39,7 @@ export interface AccessCheckable {
 
 /** Anything not known to be firm-wide or a Library page is treated as matter-scoped, so a new source type fails closed. */
 export function isVisibleTo(item: AccessCheckable, scope: AccessScope): boolean {
+  if (!scope.library && LIBRARY_APP_SOURCE_TYPES.has(item.sourceType)) return false;
   if (FIRM_WIDE_SOURCE_TYPES.has(item.sourceType)) return true;
   if (LIBRARY_SOURCE_TYPES.has(item.sourceType)) return scope.pageIds.has(item.sourceId);
   return item.matterId != null && scope.matterIds.has(item.matterId);
@@ -46,10 +52,12 @@ export function filterVisible<T extends AccessCheckable>(items: T[], scope: Acce
 /**
  * Probe the viewer's RLS-scoped client for the matters and Library pages the
  * candidate results reference. Rows the policies hide simply don't come back.
+ * `library` is whether the firm has the Library installed (lib/apps/gate.ts).
  */
 export async function resolveAccessScope(
   viewer: SupabaseClient,
   items: AccessCheckable[],
+  library: boolean,
 ): Promise<AccessScope> {
   const matterIds = [
     ...new Set(
@@ -80,5 +88,6 @@ export async function resolveAccessScope(
   return {
     matterIds: new Set((matters.data ?? []).map((m: { notion_id: string }) => m.notion_id)),
     pageIds: new Set((pages.data ?? []).map((p: { id: number }) => String(p.id))),
+    library,
   };
 }

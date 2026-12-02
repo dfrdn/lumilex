@@ -1,0 +1,48 @@
+{
+  "$schema": "../../public/schemas/rule-set.v1.json",
+  "format": "lumilex.rule-set/1",
+  "id": "litigation_service_regular",
+  "version": "1",
+  "name": "Service of Summons (Regular Procedure)",
+  "triggerEventLabel": "Date of service of summons on defendant",
+  "applicableMatterTypes": [
+    "Litigation"
+  ],
+  "sources": [
+    {
+      "instrument": "A.M. No. 19-10-20-SC",
+      "title": "2019 Amendments to the 1997 Rules of Civil Procedure",
+      "url": "https://sc.judiciary.gov.ph/wp-content/uploads/2022/08/2019-rules-of-civil-procedure.pdf"
+    }
+  ],
+  "contributors": [
+    {
+      "name": "Lumilex maintainers"
+    }
+  ],
+  "checkedBy": [],
+  "carriedOverFrom": "RULE_SETS constants",
+  "deadlines": [
+    {
+      "id": "file_answer",
+      "label": "File Answer",
+      "legalBasis": "Rule 11, Sec. 1, 2019 Amended Rules",
+      "daysFromTrigger": 30,
+      "calendarType": "calendar",
+      "entityType": "deliverable",
+      "isReglementary": true,
+      "notes": "30 calendar days from service of summons. Non-extendable for ordinary civil actions."
+    },
+    {
+      "id": "pretrial_brief",
+      "label": "Pre-Trial Brief",
+      "legalBasis": "Rule 18, Sec. 6, 2019 Amended Rules",
+      "daysFromTrigger": 3,
+      "calendarType": "calendar",
+      "dependsOn": "file_answer",
+      "entityType": "deliverable",
+      "isReglementary": false,
+      "notes": "Filed at least 3 days before the pre-trial conference."
+    }
+  ]
+}

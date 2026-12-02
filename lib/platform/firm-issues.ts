@@ -23,6 +23,8 @@ export interface FirmConfigurationFacts {
    */
   invoiceSettingsMissing: readonly string[];
   activeTeamCount: number;
+  /** Active staff whose role is partner. */
+  activePartnerCount: number;
 }
 
 /** Empty means nothing found — not "not checked". */
@@ -48,6 +50,12 @@ export function firmConfigurationIssues(facts: FirmConfigurationFacts): string[]
 
   if (facts.activeTeamCount === 0) {
     issues.push('No active team member — nobody can sign in');
+  } else if (facts.activePartnerCount === 0) {
+    // The install rule's solo case (lib/apps/install-rule.ts): with no active
+    // partner, any active lawyer installs apps for the firm. Right for a solo
+    // practice; worth a look anywhere else, since an admin deactivating every
+    // partner is how it would be reached on purpose.
+    issues.push('No active partner — any active lawyer may install apps for the firm');
   }
 
   return issues;

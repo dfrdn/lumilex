@@ -5,6 +5,7 @@ import { rowToCorporationMeeting } from '@/lib/corporation-row';
 import { createMeetingSchema } from '@/lib/validation';
 import { meetingQuorumError, meetingToColumns } from '@/lib/meetings-server';
 import { logAudit, getClientIP } from '@/lib/audit';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 // Partial file/status updates accepted outside the full-editor path.
 const PARTIAL_COLUMNS: Record<string, string> = {
@@ -24,6 +25,8 @@ interface Ctx {
 export async function GET(_req: Request, { params }: Ctx) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
   const { id, meetingId } = await params;
   const supabase = await getSupabaseServerAuthClient();
   const { data } = await supabase
@@ -39,6 +42,8 @@ export async function GET(_req: Request, { params }: Ctx) {
 export async function PATCH(req: Request, { params }: Ctx) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
 
   const { id, meetingId } = await params;
   const body = await req.json().catch(() => null);
@@ -96,6 +101,8 @@ export async function PATCH(req: Request, { params }: Ctx) {
 export async function DELETE(req: Request, { params }: Ctx) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
   const { id, meetingId } = await params;
   const supabase = await getSupabaseServerAuthClient();
   const { data: deleted, error } = await supabase

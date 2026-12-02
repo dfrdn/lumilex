@@ -1,6 +1,7 @@
 import { getSupabase } from '@/lib/supabase';
 import { getServiceDbForFirm } from '@/lib/tenancy/service-db';
 import { signStoragePaths } from '@/lib/storage-sign';
+import type { TaskDto } from '@/lib/api/v1/dto/tasks';
 import type {
   NotionClient, NotionMatter, NotionCase, NotionAnnouncement,
   NotionTaskDetail, NotionMeetingDetail, NotionHearingDetail,
@@ -100,18 +101,18 @@ export async function getAnnouncementById(id: string, firmId: string): Promise<N
   };
 }
 
-export async function getTaskById(id: string, firmId: string): Promise<NotionTaskDetail | null> {
-  const supabase = getServiceDbForFirm(firmId);
-  const { data, error } = await supabase
-    .from('tasks').select('*').eq('notion_id', id).single();
-  if (error || !data) return null;
-  const client = await resolveMatterClient(data.matter_id, firmId);
+/**
+ * A task as the detail page and the pane show it, from what lib/core/tasks
+ * returned to the caller (`getTask`), with its client read through its matter.
+ */
+export async function taskDetail(task: TaskDto, firmId: string): Promise<NotionTaskDetail> {
+  const client = await resolveMatterClient(task.matter_id, firmId);
   return {
-    id: data.notion_id, url: data.notion_url, name: data.name,
-    matter: data.matter_name, matterId: data.matter_id,
+    id: task.id, url: '', name: task.name,
+    matter: task.matter_name ?? '', matterId: task.matter_id,
     client: client.client, clientId: client.clientId,
-    dueDate: data.due_date, status: data.status, priority: data.priority,
-    done: data.done, assigneeIds: data.assignee_ids ?? [],
+    dueDate: task.due_date, status: task.status ?? '', priority: task.priority ?? '',
+    done: task.done, assigneeIds: task.assignee_ids,
   };
 }
 

@@ -15,9 +15,22 @@ import {
 } from '@/components/platform/form-ui';
 import FirmDomainsSection from '@/components/platform/FirmDomainsSection';
 import FirmFeaturesSection from '@/components/platform/FirmFeaturesSection';
+import SuspendedAppsSection from '@/components/platform/SuspendedAppsSection';
 import type { OperatorFirmIdentity, FirmDomainRow } from '@/lib/platform/firms';
-import type { OperatorFeatureRow, OperatorInvoiceSettings } from '@/lib/platform/firm-detail';
+import type {
+  OperatorFeatureRow,
+  OperatorInvoiceSettings,
+  OperatorSuspendedApp,
+} from '@/lib/platform/firm-detail';
 import type { FirmInvoiceSettings } from '@/lib/billing/firm-defaults';
+import {
+  agentLimitsSchema,
+  apiLimitsSchema,
+  DEFAULT_API_LIMITS,
+  DEFAULT_PROPOSALS_PER_DAY,
+  PROPOSALS_PER_DAY_MAX,
+  type ApiLimits,
+} from '@/lib/firm/limits';
 import {
   LETTERHEAD_DESIGNS,
   LETTERHEAD_LABELS,
@@ -36,12 +49,14 @@ export default function FirmDetailClient({
   domains,
   invoice: initialInvoice,
   features,
+  suspended,
   fontSets,
 }: {
   firm: OperatorFirmIdentity;
   domains: FirmDomainRow[];
   invoice: OperatorInvoiceSettings;
   features: OperatorFeatureRow[];
+  suspended: OperatorSuspendedApp[];
   fontSets: { name: string; label: string }[];
 }) {
   const [firm, setFirm] = useState(initialFirm);
@@ -71,9 +86,12 @@ export default function FirmDetailClient({
       <IdentityAndBranding firm={firm} fontSets={fontSets} onSaved={setFirm} />
       <EmailIdentity firm={firm} onSaved={setFirm} />
       <DocumentRoots firm={firm} onSaved={setFirm} />
+      <ApiLimitsSection firm={firm} onSaved={setFirm} />
+      <SuggestionsCeilingSection firm={firm} onSaved={setFirm} />
       <InvoiceSettings firmId={firm.id} initial={initialInvoice} />
       <FirmDomainsSection firmId={firm.id} initial={domains} />
       <FirmFeaturesSection firmId={firm.id} initial={features} />
+      <SuspendedAppsSection firmId={firm.id} initial={suspended} />
       <StatusSection firm={firm} onSaved={setFirm} />
     </div>
   );
@@ -405,6 +423,136 @@ function DocumentRoots({ firm, onSaved }: { firm: OperatorFirmIdentity; onSaved:
         filed under the old name — everything mirrored so far stays where it is, and new documents
         start landing somewhere else. Rename here only if you are also moving the folder.
       </Caution>
+    </Panel>
+  );
+}
+
+// ── API limits ───────────────────────────────────────────────────────
+
+const LIMIT_FIELDS: [keyof ApiLimits, string, string][] = [
+  ['perKeyPerMinute', 'Per key, each minute', 'Calls one internal app’s key may make.'],
+  ['perFirmPerMinute', 'Whole firm, each minute', 'Calls every key of the firm may make together.'],
+  ['contentPerMinute', 'Downloads per key, each minute', 'Documents one key may download.'],
+];
+
+function ApiLimitsSection({ firm, onSaved }: { firm: OperatorFirmIdentity; onSaved: Saved }) {
+  const initial = firm.apiLimits ?? DEFAULT_API_LIMITS;
+  const [values, setValues] = useState<Record<keyof ApiLimits, string>>(() => ({
+    perKeyPerMinute: String(initial.perKeyPerMinute),
+    perFirmPerMinute: String(initial.perFirmPerMinute),
+    contentPerMinute: String(initial.contentPerMinute),
+  }));
+  const [saving, setSaving] = useState(false);
+
+  const parsed = apiLimitsSchema.safeParse(Object.fromEntries(
+    Object.entries(values).map(([k, v]) => [k, /^\d+$/.test(v.trim()) ? Number(v.trim()) : NaN]),
+  ));
+  const dirty = parsed.success && JSON.stringify(parsed.data) !== JSON.stringify(initial);
+
+  async function save(next: ApiLimits | null) {
+    setSaving(true);
+    try {
+      const json = await postJson(`/api/platform/firms/${firm.id}`, 'PATCH', { section: 'apiLimits', apiLimits: next });
+      const updated = json.firm as OperatorFirmIdentity;
+      onSaved(updated);
+      const now = updated.apiLimits ?? DEFAULT_API_LIMITS;
+      setValues({
+        perKeyPerMinute: String(now.perKeyPerMinute),
+        perFirmPerMinute: String(now.perFirmPerMinute),
+        contentPerMinute: String(now.contentPerMinute),
+      });
+      toast.success(next ? 'API limits saved' : 'API limits back to the defaults');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to save');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Panel
+      title="API limits"
+      description="How many calls the firm’s own apps may make through the Developer API. A call over a limit is refused with 429 until the minute ends."
+      footer={
+        <div className="flex items-center gap-2">
+          {firm.apiLimits && (
+            <button type="button" className="text-xs text-stone-500 hover:underline" disabled={saving} onClick={() => save(null)}>
+              Use the defaults
+            </button>
+          )}
+          <SaveButton onClick={() => parsed.success && save(parsed.data)} saving={saving} dirty={dirty} />
+        </div>
+      }
+    >
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        {LIMIT_FIELDS.map(([key, label, hint]) => (
+          <Field
+            key={key}
+            label={label}
+            value={values[key]}
+            onChange={(v) => setValues((p) => ({ ...p, [key]: v }))}
+            mono
+            hint={`${hint} Default ${DEFAULT_API_LIMITS[key]}.`}
+          />
+        ))}
+      </div>
+      {!parsed.success && <Caution>Each limit is a whole number of at least 1.</Caution>}
+    </Panel>
+  );
+}
+
+// ── Assistants' suggestions ──────────────────────────────────────────
+
+function SuggestionsCeilingSection({ firm, onSaved }: { firm: OperatorFirmIdentity; onSaved: Saved }) {
+  const current = firm.agentLimits?.proposalsPerDay ?? DEFAULT_PROPOSALS_PER_DAY;
+  const [value, setValue] = useState(String(current));
+  const [saving, setSaving] = useState(false);
+
+  const parsed = agentLimitsSchema.safeParse({
+    proposalsPerDay: /^\d+$/.test(value.trim()) ? Number(value.trim()) : NaN,
+  });
+  const dirty = parsed.success && parsed.data.proposalsPerDay !== current;
+
+  async function save(next: { proposalsPerDay: number } | null) {
+    setSaving(true);
+    try {
+      const json = await postJson(`/api/platform/firms/${firm.id}`, 'PATCH', { section: 'agents', agents: next });
+      const updated = json.firm as OperatorFirmIdentity;
+      onSaved(updated);
+      setValue(String(updated.agentLimits?.proposalsPerDay ?? DEFAULT_PROPOSALS_PER_DAY));
+      toast.success(next ? 'Suggestions ceiling saved' : 'Suggestions ceiling back to the default');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to save');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Panel
+      title="Assistants’ suggestions"
+      description="How many suggestions each connected app’s assistants may file in a day (Manila time). The next one past it is refused with 429 until midnight; what was already filed stays for people to decide."
+      footer={
+        <div className="flex items-center gap-2">
+          {firm.agentLimits && (
+            <button type="button" className="text-xs text-stone-500 hover:underline" disabled={saving} onClick={() => save(null)}>
+              Use the default
+            </button>
+          )}
+          <SaveButton onClick={() => parsed.success && save(parsed.data)} saving={saving} dirty={dirty} />
+        </div>
+      }
+    >
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <Field
+          label="Per app, each day"
+          value={value}
+          onChange={setValue}
+          mono
+          hint={`Counted for each installed app. Default ${DEFAULT_PROPOSALS_PER_DAY}.`}
+        />
+      </div>
+      {!parsed.success && <Caution>A whole number from 1 to {PROPOSALS_PER_DAY_MAX}.</Caution>}
     </Panel>
   );
 }

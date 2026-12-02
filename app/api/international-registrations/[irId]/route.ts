@@ -5,6 +5,7 @@ import { validateBody, internationalRegistrationPatchSchema } from '@/lib/valida
 import { logAudit, getClientIP } from '@/lib/audit';
 import { manilaToday } from '@/lib/dates';
 import { loadRegistrations } from '@/lib/trademarks/international';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 const COLUMN = {
   irNo: 'ir_no',
@@ -26,6 +27,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ irId: 
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'trademarks');
+  if (notInstalled) return notInstalled;
   const validation = await validateBody(req, internationalRegistrationPatchSchema);
   if (!validation.success) return validation.response;
   const { irId } = await params;

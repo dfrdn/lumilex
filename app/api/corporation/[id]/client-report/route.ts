@@ -7,6 +7,7 @@ import { signStoragePaths } from '@/lib/storage-sign';
 import { isCorporateReportEvent } from '@/lib/corporations/client-report';
 import { corporationReportAnnexesSchema } from '@/lib/validation';
 import { loadCorporateReport, noCorporateReport } from '@/lib/corporations/client-report-server';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 /**
  * GET /api/corporation/[id]/client-report?event=bir_registration[&itemId=…][&annexes=<json>]
@@ -21,6 +22,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
   const url = new URL(req.url);
   const event = url.searchParams.get('event');
   if (!isCorporateReportEvent(event)) return NextResponse.json({ error: 'Unknown report' }, { status: 400 });

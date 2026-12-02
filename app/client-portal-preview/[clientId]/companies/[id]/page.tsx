@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic';
 export default async function PreviewCompanyPage({ params }: { params: Promise<{ clientId: string; id: string }> }) {
   const session = await requirePreviewAccess();
   const { clientId, id } = await params;
-  const data = await loadPortalCompany(getServiceDbForFirm(session.firmId), clientId, id);
+  const data = await loadPortalCompany(getServiceDbForFirm(session.firmId), session.firmId, clientId, id);
   if (!data) notFound();
   return <PortalCompanyView data={data} basePath={`/client-portal-preview/${clientId}`} today={manilaToday()} preview />;
 }

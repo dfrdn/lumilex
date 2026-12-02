@@ -26,7 +26,7 @@ export async function POST(req: Request) {
   const { paths, download } = validation.data;
 
   const service = getServiceDbForFirm(session.firmId);
-  const allowed = await loadPortalVisiblePaths(service, session.user.clientId);
+  const allowed = await loadPortalVisiblePaths(service, session.firmId, session.user.clientId);
 
   const signed = await signStoragePaths(
     service,

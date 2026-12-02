@@ -1,6 +1,26 @@
 {
+ "$schema": "../../public/schemas/code.v1.json",
+ "format": "lumilex.code/1",
  "code": "rcc",
  "provenance": "Transcribed from the signed copy of Republic Act No. 11232 (lawphil.net PDF scan), each disagreement with lawphil.net's HTML text checked against the scan.",
+ "meta": {
+  "id": "rcc",
+  "title": "Revised Corporation Code of the Philippines",
+  "shortTitle": "Revised Corporation Code",
+  "instrument": "Republic Act No. 11232",
+  "enactedOn": "2019-02-20",
+  "effectiveOn": null,
+  "unit": "section",
+  "edition": "As enacted, from the signed copy of the law",
+  "sourceLabel": "Republic Act No. 11232 (signed copy)",
+  "sourceUrl": "https://lawphil.net/statutes/repacts/ra2019/pdf/ra_11232_2019.pdf",
+  "position": 20
+ },
+ "app": {
+  "id": "corporation-code",
+  "name": "Revised Corporation Code",
+  "description": "The Revised Corporation Code, read whole, with each section’s history."
+ },
  "provisions": [
   {
    "number": "1",

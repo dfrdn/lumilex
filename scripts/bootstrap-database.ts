@@ -111,6 +111,7 @@ async function removeDevFirm(client: Client): Promise<number> {
   await client.query('begin');
   try {
     await client.query(`set local lumilex.skip_activity = 'on'`);
+    await client.query(`set local lumilex.firm_teardown = 'on'`);
     while (pending.length) {
       const blocked: string[] = [];
       for (const table of pending) {

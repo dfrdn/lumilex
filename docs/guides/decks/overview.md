@@ -1,4 +1,4 @@
-# Lumilex — The Firm's Operating System
+# Lumilex — One System for the Whole Firm
 
 **A firm-wide introduction for every role.**
 Orientation deck · every role
@@ -12,10 +12,23 @@ Orientation deck · every role
 **The single place where the firm's work lives — if it isn't in Lumilex, it didn't happen.**
 
 - Matters, deadlines, documents, time, billing
-- Chat, notifications, client portal
+- Chat, notifications, and the apps your firm installs
 - One login, one system of record
 
 <!-- notes: Lumilex replaces the patchwork a firm keeps its work in today. Everything renders in Manila time and pesos. The point to land: this is not "another tool" alongside the real work — it IS the record of the work, and billing, client reporting, and analytics all read from it. -->
+
+---
+
+## A core, and apps on top
+
+**Everything in Lumilex is an app. Some are always on; the rest are the firm's choice.**
+
+- **System apps** — matters, deliverables, calendar, billing, chat — always on
+- **Practice areas** (Liaison, Cases, Corporate Secretary, Trademarks), plus Prospects & proposals and the Library — come installed
+- **Everything else** — the client portal, push, SharePoint, every AI feature — only when a partner approves it
+- The **Apps** page shows what is on and what each app sends outside the firm
+
+<!-- notes: A partner installs an app after reading what it sends out, and their name is recorded with the approval. An admin can ask a partner to install one; in a firm with no active partner, any lawyer installs. The super_user account never approves an app. Removing an app needs no approval (a partner, an admin, or a lawyer in a firm with no partner): it stops at once, records stay, and what it already sent stays with whoever received it. A practice area can be removed if the firm doesn't use it — Liaison not while anyone holds a liaison role. If a screen from these decks isn't in your Lumilex, your firm doesn't have that app; the guide isn't out of date. -->
 
 ---
 
@@ -26,9 +39,9 @@ Orientation deck · every role
 - Lawyers & partners → Dashboard
 - Finance → Finance area · Admin → Admin area
 - Liaison team → errand screens
-- Clients → their own portal (email link, no password)
+- Clients → their own portal (email link, no password), when the firm has it
 
-<!-- notes: /login with firm email + password. No self-serve password reset — a partner or admin resets it in a minute. Clients never see this screen; they get magic-link sign-in to a separate portal. -->
+<!-- notes: /login with firm email + password. No self-serve password reset — ask an admin or a partner to arrange one. Clients never see this screen; when the firm has installed the Client Portal, invited clients sign in to it with an emailed link. -->
 
 ---
 
@@ -45,7 +58,7 @@ flowchart LR
     A --> C["Client portal<br/>sees progress"]
 ```
 
-<!-- notes: This is the deck's core slide. A pleading drafted by an associate is reviewed by a partner, finalized and signed by admin, physically filed by a liaison officer, billed by finance, and appears in the client's portal — all as one record moving through the system, never as email attachments. -->
+<!-- notes: This is the deck's core slide. A pleading drafted by an associate is reviewed by a partner, finalized and signed by admin, physically filed by a liaison officer, billed by finance, and — where the firm has the Client Portal — appears in the client's portal, all as one record moving through the system, never as email attachments. -->
 
 ---
 
@@ -61,60 +74,60 @@ flowchart LR
 
 ---
 
-## Documents take care of their paperwork
+## Documents in one place
 
-**Every document that enters the system is analyzed, summarized, and made searchable — automatically.**
+**Every document lands on its matter, and is found by its name.**
 
 ```mermaid
 flowchart LR
     U[Upload / portal] --> S[Stored on the matter]
-    S --> AI["AI summary + details<br/>(minutes)"]
-    AI --> SRCH[Searchable]
-    S --> SP[SharePoint copy]
+    S -.->|Document analysis| AI["AI summary + details<br/>(minutes)"]
+    AI -.->|Search| SRCH[Findable by meaning]
+    S -.->|SharePoint| SP[SharePoint copy]
 ```
 
-<!-- notes: Uploads by lawyers and client portal uploads funnel to the same place. Within minutes: a summary, extracted parties/dates/deadlines, citation checks against juris.ph, semantic search coverage, and a best-effort SharePoint mirror. Nobody files paperwork about paperwork. -->
+<!-- notes: Uploads by lawyers and client portal uploads funnel to the same place. The dotted steps happen only for the apps the firm has installed: with Document analysis, a summary and extracted parties, dates and deadlines within minutes, and case citations checked against juris.ph; with Search, findable by meaning; with SharePoint, a copy in the firm's folders. Without them the document is simply stored, and still found by its name. -->
 
 ---
 
 ## How things reach you
 
-**Notifications, push, the morning briefer — and your own calendar app.**
+**Notifications, the morning briefer — and your own calendar app.**
 
 - Assignments, mentions, deadlines and uploads raise notifications
-- Each person subscribes their calendar app to a personal feed
-- Proposes "file this" or "calendar this deadline chain"
-- **Nothing is calendared without a human yes**
+- Weekday 6:00 AM briefer email with your day
+- Each person can subscribe their calendar app to a personal feed
 
-<!-- notes: Lumilex does not read the firm's mailbox. Notifications are tiered action vs FYI, carried by the bell, optional web push, and the weekday 6 AM briefer. Hearings, meetings and deadlines reach Outlook, Google or Apple Calendar through a per-person subscription link created in Settings — one-way, and refreshed on the calendar app's own schedule. -->
+<!-- notes: Lumilex does not read the firm's mailbox. Notifications are tiered action vs FYI, carried by the bell, web push where the firm has installed Push and you turned it on, and the weekday 6 AM briefer. Hearings, meetings and deadlines reach Outlook, Google or Apple Calendar through a per-person subscription link created in Settings — one-way, and refreshed on the calendar app's own schedule. -->
 
 ---
 
-## The AI keeps the case file current
+## The case file keeps itself current
 
-**Matter briefs and health scores maintain themselves.**
+**Where the firm has installed the AI apps, matter briefs and health scores maintain themselves.**
 
-- Brief: the story so far, refreshed overnight after new activity
+- Brief: the story so far, refreshed after new activity
 - Health: 0–100 score + Healthy / Needs attention / At risk, every 6 hours
-- Drafting Studio, affidavit checks, Search on demand
+- Drafting Studio, Red Team, Search — each its own app
 
-<!-- notes: The health score is computed from concrete signals (overdue items, idle days, missed hearings) — the AI only writes the narrative. Everything AI-drafted is a first draft: review before filing, verify citations before citing. -->
+<!-- notes: Briefs, health scores and Affidavit Review come with Document analysis. The health score is computed from concrete signals (overdue items, idle days, missed hearings); the AI writes the narrative. Every AI feature is off until a partner installs it, and each is a separate decision: using AI on your own drafts is different from letting one answer your clients. Everything AI-drafted is a first draft: review before filing, verify citations before citing. -->
 
 ---
 
 ## Time becomes money in one pipeline
 
-**Logged hours flow to finance, the managing partner approves, invoices go out — one chain.**
+**Logged hours flow to finance, two partners sign off, invoices go out — one chain.**
 
 ```mermaid
 flowchart LR
     DTR[Lawyer hours + expenses] --> B[Finance curates bundle]
-    B --> MP{Managing partner}
-    MP --> INV["Invoice (+12% VAT)"]
+    B --> MP{Managing partner<br/>approves}
+    MP --> RP{Relationship partner<br/>clears}
+    RP --> INV["Invoice<br/>(+12% VAT where registered)"]
     INV --> PAY[Payments & balances]
 ```
 
-<!-- notes: Finance edits/excludes/waives entries without ever touching the lawyer's original record. Sending is the irreversible moment. Remind lawyers: invoice remarks come from DTR remarks — write them client-ready. -->
+<!-- notes: Finance edits/excludes/waives entries without ever touching the lawyer's original record. Clearance generates the draft invoice; sending is the irreversible moment. VAT-registered invoices add 12% on top of fees and expenses. Remind lawyers: invoice remarks come from DTR remarks — write them client-ready. -->
 
 ---
 
@@ -124,22 +137,22 @@ flowchart LR
 
 - Red badge counts unread **action** items only
 - FYI arrives silently in its own tab
-- Mute any matter; morning briefer email at 6:00 AM
-- Push is opt-in per device
+- Mute any matter or deliverable; morning briefer at 6:00 AM
+- Push is opt-in, where the firm has installed it
 
-<!-- notes: Muting deletes that entity's existing bell items and silences future ones (in-app and push). The weekday 6 AM briefer email lists your deadlines, hearings, meetings — skipped entirely on empty days. -->
+<!-- notes: Muting removes that entity's existing bell items (they don't come back on unmute) and silences future ones (in-app and push). The weekday 6 AM briefer email lists your deadlines, hearings and meetings — skipped entirely on empty days. -->
 
 ---
 
 ## Clients see a curated window
 
-**The portal shows clients their matters, files, schedule, invoices — and only the companies and marks you switch on.**
+**Where the firm has installed the Client Portal, clients see their matters, files, schedule, invoices — and only the companies and marks you switch on.**
 
 - Magic-link sign-in, invited by the firm
 - They can upload documents and fulfill requests
 - Partners/admins can preview any client's exact view
 
-<!-- notes: What makes something client-visible: sharing files, sending status reports, finalizing deliverables, marking exhibits. A company or trademark appears only when its Client portal switch is on and one of the client's matters covers it, and a client is never shown an item as late — overdue work reads as in progress. Revoking portal access is permanent. The "Your legal team" card uses the separate portal headshot from Settings. -->
+<!-- notes: Clients see completed work only in its "Filed version", the files the firm shared, status reports and marked exhibits — never Internal deliverables, work in progress, or the team's AI brief. A company or trademark appears only when its Client portal switch is on and one of the client's matters covers it, and a client is never shown an item as late — overdue work reads as in progress. Revoking portal access is permanent. The "Your legal team" card uses the separate portal headshot from Settings. -->
 
 ---
 
@@ -151,8 +164,9 @@ flowchart LR
 - Marking work Filed/Sent Out · archiving mid-review
 - Completing an errand (money posts)
 - Deleting records · revoking portal access
+- Installing an app (what it sent stays sent)
 
-<!-- notes: Each role deck expands its own list. The general rule: Lumilex makes almost everything reversible in-app — these exceptions are exactly where to slow down. -->
+<!-- notes: Each role deck expands its own list. The general rule: Lumilex makes almost everything reversible in-app — these exceptions are exactly where to slow down. Removing an app stops it at once; bringing it back needs a partner's approval again. -->
 
 ---
 
@@ -166,4 +180,4 @@ flowchart LR
 
 <!-- notes: The guides are versioned with the code and updated when features ship — the footer of every page shows the commit it was verified against. If the system and the guide disagree, say so in chat; that's a bug in one of them. -->
 
-_Last verified against commit `7fa6563` on 2026-08-03._
+_Last verified against commit `3e5117a9` on 2026-12-03._

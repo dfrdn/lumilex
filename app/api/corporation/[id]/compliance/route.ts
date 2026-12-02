@@ -7,6 +7,7 @@ import { logAudit, getClientIP } from '@/lib/audit';
 import { mintId } from '@/lib/ids';
 import { DELIVERABLE_STATUS } from '@/lib/deliverable-status';
 import { CORPORATION_SELECT } from '@/lib/corporations/matter-links';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 const VALID_TYPES = new Set(['SEC GIS', 'SEC AFS', 'BIR Filing', 'Other Compliance']);
 
@@ -19,6 +20,8 @@ const VALID_TYPES = new Set(['SEC GIS', 'SEC AFS', 'BIR Filing', 'Other Complian
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
   if (!session?.user?.notionUserId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'corporate-secretary');
+  if (notInstalled) return notInstalled;
 
   const { id } = await params;
   const body = await req.json().catch(() => null);

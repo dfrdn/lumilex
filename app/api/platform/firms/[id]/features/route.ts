@@ -4,7 +4,6 @@ import { requireOperator } from '@/lib/platform/auth';
 import { findFirmForOperator, setFirmEntitlement } from '@/lib/platform/firms';
 import {
   readFeatureRows,
-  setIntegrationEnabled,
   setIntegrationConfig,
   setIntegrationSecrets,
   clearIntegrationSecrets,
@@ -12,14 +11,22 @@ import {
 import { FEATURE_KEYS } from '@/lib/firm/feature-shape';
 import { validateBody } from '@/lib/validation';
 import { logOperatorAudit, getClientIP } from '@/lib/audit';
+import { countHolders } from '@/lib/apps/holders';
+import { appsOnFeature } from '@/lib/apps/install-unit';
 
 /**
- * One feature for one firm: the entitlement, the switch, the non-secret config
- * and the sealed credentials.
+ * One feature for one firm: the entitlement, the non-secret config and the
+ * sealed credentials.
  *
- * The three levels are edited separately because they *are* separate — a firm
- * can be entitled to SharePoint, have the integration switched on, and still
- * have it unavailable because the client secret is missing. The response always
+ * The switch itself is not here. Whether a firm's app is on is the firm's
+ * decision, made by a partner on the firm's own Apps page and written only by
+ * apply_app_change (lib/apps/apply.ts); a body that names `enabled` is refused
+ * with 422, so an operator or consultant cannot turn on an app — an AI one
+ * especially — that nobody at the firm approved.
+ *
+ * The levels are edited separately because they *are* separate — a firm can
+ * be entitled to SharePoint, have installed it, and still have it unavailable
+ * because the client secret is missing. The response always
  * carries the recomputed `resolveFeature()` verdict for every key, so the UI
  * shows what actually happened rather than what the operator asked for.
  *
@@ -33,8 +40,6 @@ const bodySchema = z
     key: z.enum(FEATURE_KEYS),
     /** Level 1 — `firms.settings.features[key]`. */
     entitled: z.boolean().optional(),
-    /** Level 2 — the `firm_integrations` switch. */
-    enabled: z.boolean().optional(),
     /** Level 3a — the non-secret half. Merged over what is stored. */
     config: z.record(z.string(), z.union([z.string(), z.boolean()])).optional(),
     /** Level 3b — sealed. An empty string removes that name. */
@@ -45,7 +50,6 @@ const bodySchema = z
   .refine(
     (v) =>
       v.entitled !== undefined ||
-      v.enabled !== undefined ||
       v.config !== undefined ||
       v.secrets !== undefined ||
       v.clearSecrets === true,
@@ -72,6 +76,17 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const firm = await findFirmForOperator(id);
   if (!firm) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
+  const raw: unknown = await req.clone().json().catch(() => null);
+  if (raw && typeof raw === 'object' && 'enabled' in raw) {
+    return NextResponse.json(
+      {
+        error: 'enabled_is_the_firms',
+        detail: 'Installing an app is the firm’s decision: a partner installs it from the firm’s Apps page.',
+      },
+      { status: 422 },
+    );
+  }
+
   const validation = await validateBody(req, bodySchema);
   if (!validation.success) return validation.response;
   const body = validation.data;
@@ -79,13 +94,26 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const before = (await readFeatureRows(firm.id, firm.features)).find((f) => f.key === body.key)!;
   const changes: string[] = [];
 
+  // Taking the entitlement away switches the area off as surely as an
+  // uninstall does, so it is refused for the same reason: people whose every
+  // page is inside it would sign in to nothing.
+  if (body.entitled === false && before.entitled) {
+    const holders = await countHolders(firm.id);
+    const held = appsOnFeature(body.key).reduce((n, app) => n + (holders.get(app.id) ?? 0), 0);
+    if (held > 0) {
+      return NextResponse.json(
+        {
+          error: `${held} active staff member(s) hold a role inside this app. The firm changes their roles first.`,
+          code: 'has_holders',
+        },
+        { status: 409 },
+      );
+    }
+  }
+
   if (body.entitled !== undefined && body.entitled !== before.entitled) {
     await setFirmEntitlement(firm.id, body.key, body.entitled);
     changes.push(`entitled ${before.entitled} → ${body.entitled}`);
-  }
-  if (body.enabled !== undefined && body.enabled !== before.enabled) {
-    await setIntegrationEnabled(firm.id, body.key, body.enabled);
-    changes.push(`enabled ${before.enabled} → ${body.enabled}`);
   }
   if (body.config) {
     await setIntegrationConfig(firm.id, body.key, body.config);

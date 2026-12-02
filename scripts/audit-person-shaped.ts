@@ -19,7 +19,7 @@ import { scanSource, type PersonShapeHit } from '../lib/debrand/person-shaped';
  */
 
 const ROOT = path.resolve(__dirname, '..');
-const DIRS = ['app', 'lib', 'components', 'scripts'];
+const DIRS = ['app', 'lib', 'components', 'scripts', 'examples'];
 const SKIP_DIRS = new Set(['node_modules', '.next', '.git']);
 const DOCUMENTS_THE_RULE = new Set([
   'lib/debrand/person-shaped.ts',

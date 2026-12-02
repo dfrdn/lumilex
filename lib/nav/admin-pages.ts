@@ -4,7 +4,7 @@ import {
   ClipboardList, Eye, Bike, Stamp, List, Scroll, BookText, BarChart3, Siren, Receipt, Cog,
 } from 'lucide-react';
 import type { UserRole } from '@/lib/queries/team';
-import { settingsEntry } from './settings-entry';
+import { appsEntry, settingsEntry } from './settings-entry';
 import type { NavPage, NavSection } from './types';
 
 const ADMIN_ONLY: readonly UserRole[] = ['admin', 'super_user'];
@@ -82,7 +82,7 @@ export const ADMIN_PAGES: NavPage[] = [
     description: 'The rules that flag deliverables idle or late, and who hears about it.' },
   // Gated on exactly what the page itself redirects on.
   { section: 'settings', sidebar: false, label: 'Integrations', icon: Plug, href: '/admin/integrations', addedOn: BASE,
-    roles: ADMIN_ONLY, features: ['sharepoint'],
+    roles: ADMIN_ONLY,
     description: "The firm's SharePoint connection." },
   { section: 'settings', sidebar: false, label: 'Templates', icon: FileInput, href: '/admin/templates', addedOn: BASE,
     description: 'The document templates the firm fills from its matters.' },
@@ -98,9 +98,10 @@ export const ADMIN_PAGES: NavPage[] = [
     description: 'Who changed what, and when.', keywords: ['history', 'changes'] },
 
   settingsEntry('settings', '/dashboard/settings'),
+  appsEntry('settings', '/dashboard/apps'),
 
   { section: 'system', sidebar: false, label: 'User Management', icon: Shield, href: '/admin/users', addedOn: BASE,
     description: 'Staff accounts, roles and access.', keywords: ['account', 'role', 'password'] },
-  { section: 'system', sidebar: false, label: 'Portal Users', icon: Users, href: '/admin/portal-users', addedOn: BASE, features: ['portal'],
+  { section: 'system', sidebar: false, label: 'Portal Users', icon: Users, href: '/admin/portal-users', addedOn: BASE,
     description: "Clients' portal accounts." },
 ];

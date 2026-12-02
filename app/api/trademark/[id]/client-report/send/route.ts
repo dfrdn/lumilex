@@ -12,6 +12,8 @@ import { loadClientReport, noReport, reportDocx, reportFileName } from '@/lib/tr
 import {
   attachmentType, letterFile as toLetterFile, loadReportEmailFirm, readEditedLetter, reportAttachments, reportPdf,
 } from '@/lib/client-reports/server';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
+import { requireDisclosure, disclosureRefusal } from '@/lib/apps/disclosure-gate';
 
 /** Converting the letter to PDF goes through Microsoft Graph. */
 export const maxDuration = 60;
@@ -29,6 +31,15 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const session = await getSession();
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'trademarks');
+  if (notInstalled) return notInstalled;
+  try {
+    await requireDisclosure(session.firmId, 'trademarks', 'resend-client-report');
+  } catch (err) {
+    const refused = disclosureRefusal(err);
+    if (refused) return refused;
+    throw err;
   }
   if (!ALLOWED_ROLES.has(session.user.role ?? '')) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });

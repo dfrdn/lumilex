@@ -13,6 +13,8 @@ import { getDTRAggregates, getLawyerProfiles, getLawyerUtilization } from '@/lib
 import { getHearingsForWeek } from '@/lib/queries/hearings';
 import { DELIVERABLE_STATUS, HANDED_OFF_STATUSES } from '@/lib/deliverable-status';
 import { pgInList } from '@/lib/postgrest';
+import { resolveFeatureFlags } from '@/lib/firm/features';
+import type { FeatureFlags } from '@/lib/firm/feature-shape';
 
 /** Reads behind the dashboard widgets that have no list page of their own. */
 
@@ -93,6 +95,18 @@ export interface MyDeadlines {
   upcoming: UpcomingDeadline[];
 }
 
+/** The practice areas whose deadlines the firm has installed (lib/apps/gate.ts). */
+export interface DeadlineAreas {
+  cases: boolean;
+  companies: boolean;
+  marks: boolean;
+}
+
+/** Which areas' deadlines a firm's flags let the dashboard show. */
+export function deadlineAreas(flags: FeatureFlags): DeadlineAreas {
+  return { cases: flags.cases, companies: flags.corporate_secretary, marks: flags.trademarks };
+}
+
 interface StatusItemRow {
   subject_id: string;
   item_key: string;
@@ -116,13 +130,15 @@ export async function getMyDeadlines(
   personId: string,
   today: DayString,
   db: SupabaseClient,
+  areas: DeadlineAreas,
   withMe: ReadonlySet<string> = new Set(),
 ): Promise<MyDeadlines> {
   const until = addDays(today, DEADLINE_DAYS);
+  const subjectTypes = [...(areas.companies ? ['corporation'] : []), ...(areas.marks ? ['trademark'] : [])];
 
   const [cases, items] = await Promise.all([
-    getCaseNeedsAction({ mine: personId }),
-    fetchAllRows<StatusItemRow>((from, to) =>
+    areas.cases ? getCaseNeedsAction({ mine: personId }) : Promise.resolve({ hearings: [], filings: [] }),
+    subjectTypes.length === 0 ? Promise.resolve([] as StatusItemRow[]) : fetchAllRows<StatusItemRow>((from, to) =>
       db
         .from('subject_status_items')
         .select('subject_id, item_key, label, state, due_date, deliverable_id, subject:subjects!inner(type, name)')
@@ -160,6 +176,7 @@ export async function getMyDeadlines(
   for (const r of items) {
     const type = r.subject?.type;
     if (type !== 'corporation' && type !== 'trademark') continue;
+    if (!subjectTypes.includes(type)) continue;
     if (r.deliverable_id && withMe.has(r.deliverable_id)) continue;
     const past = r.due_date < today;
     if (past && r.state !== 'overdue') continue;
@@ -182,9 +199,16 @@ export async function getMyDeadlines(
 /**
  * `getMyDeadlines` once per request: the Deadlines widget and the two-week
  * strip both read it. `withMe` comes as a joined string so the cache can key on it.
+ * Only the areas the firm has installed are read.
  */
-export const getMyDeadlinesOnce = cache(async (personId: string, today: DayString, withMe: string) =>
-  getMyDeadlines(personId, today, await getSupabaseServerAuthClient(), new Set(withMe ? withMe.split(',') : [])),
+export const getMyDeadlinesOnce = cache(async (firmId: string, personId: string, today: DayString, withMe: string) =>
+  getMyDeadlines(
+    personId,
+    today,
+    await getSupabaseServerAuthClient(),
+    deadlineAreas(await resolveFeatureFlags(firmId)),
+    new Set(withMe ? withMe.split(',') : []),
+  ),
 );
 
 // ── Next two weeks ──────────────────────────────────────────────
@@ -210,7 +234,7 @@ export async function getLoadItems(firmId: string, personId: string, today: DayS
   const end = addDays(today, LOAD_DAYS - 1);
   const [hearings, deadlines] = await Promise.all([
     getHearingsForWeek(firmId, today, end, personId),
-    getMyDeadlinesOnce(personId, today, withMe),
+    getMyDeadlinesOnce(firmId, personId, today, withMe),
   ]);
   const items: LoadItem[] = hearings
     .filter((h) => h.date && h.status !== 'Cancelled')

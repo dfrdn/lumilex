@@ -63,6 +63,15 @@ export const ROUTE_ACCESS: readonly RouteRule[] = [
   { path: '/dashboard/my-dtr', roles: OFFICE, rewrite: forLiaisons('/liaison/my-dtr') },
   { path: '/dashboard/my-submissions', roles: OFFICE, rewrite: forLiaisons('/liaison/my-requests') },
   { path: '/dashboard/tools', roles: OFFICE, rewrite: forLiaisons('/liaison/more') },
+  { path: '/dashboard/apps', roles: OFFICE, rewrite: forLiaisons('/liaison/apps') },
+  // An app's own page and the request queue have no liaison twin.
+  { path: '/dashboard/apps/*', roles: OFFICE },
+  { path: '/dashboard/apps/requests', roles: OFFICE },
+  // The catalogs the instance trusts: anyone in the office may look; the install rule decides who installs.
+  { path: '/dashboard/apps/catalog', roles: OFFICE },
+  // The firm's own apps: who may make one or manage its keys is the install
+  // and key rules' answer; finance has no part in either.
+  { path: '/dashboard/apps/internal', roles: ['lawyer', 'partner', 'admin', 'super_user'] },
   { path: '/dashboard/liaison-schedule', roles: ['partner', 'admin', 'finance', 'super_user'], rewrite: { chief_liaison_officer: '/liaison/schedule' } },
   { path: '/dashboard/partner', roles: PARTNERS },
   { path: '/dashboard/prospects', roles: PIPELINE },
@@ -91,6 +100,7 @@ export const ROUTE_ACCESS: readonly RouteRule[] = [
   { path: '/liaison/my-dtr', roles: LIAISON_AREA, rewrite: forOffice('/dashboard/my-dtr') },
   { path: '/liaison/my-requests', roles: LIAISON_AREA, rewrite: forOffice('/dashboard/my-submissions') },
   { path: '/liaison/settings', roles: LIAISON_AREA, rewrite: forOffice('/dashboard/settings') },
+  { path: '/liaison/apps', roles: LIAISON_AREA, rewrite: forOffice('/dashboard/apps') },
   { path: '/liaison/schedule', roles: ['chief_liaison_officer', 'admin', 'super_user'], rewrite: { partner: '/dashboard/liaison-schedule', finance: '/dashboard/liaison-schedule' } },
   // Each shell has its own More (lib/nav/more.ts), so it never leaves the shell.
   { path: '/liaison/more', roles: LIAISON_AREA, rewrite: { ...LAWYERS_MORE, finance: '/finance/more' } },

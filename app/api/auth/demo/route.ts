@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSupabase } from '@/lib/supabase';
 import { getSupabaseServerAuthClient } from '@/lib/supabase-server';
+import { mintSessionFor } from '@/lib/auth/mint-session';
 import { getServiceDbForFirm } from '@/lib/tenancy/service-db';
 import { findFirmIdByHost, getFirmConfig } from '@/lib/firm/config';
 import { demoMemberUsable, resolveDemoPersona } from '@/lib/demo/sign-in';
@@ -23,9 +23,9 @@ import { hasDemoAccess, recordDemoAccessRequest } from '@/lib/demo/access-store'
  * holds are in lib/demo/sign-in.ts; every refusal lands on the same plain
  * login page, so a probe learns nothing about which condition failed.
  *
- * The session is minted the way the dev impersonation route does it: an admin
- * magic-link token verified server-side. No password exists for a persona, so
- * there is none to publish, share or change.
+ * The session is minted by lib/auth/mint-session.ts: an admin magic-link token
+ * verified server-side, onto this response's cookies. No password exists for
+ * a persona, so there is none to publish, share or change.
  */
 
 const LIMIT = { limit: 30, windowSeconds: 15 * 60 };
@@ -127,24 +127,8 @@ async function signIn(req: NextRequest, as: string | null): Promise<NextResponse
     return toLogin(req);
   }
 
-  const { data: link, error: linkError } = await getSupabase().auth.admin.generateLink({
-    type: 'magiclink',
-    email: row.email as string,
-  });
-  if (linkError || !link?.properties?.hashed_token) {
-    console.error('[demo-sign-in] generateLink failed:', linkError?.message);
-    return toLogin(req);
-  }
-
-  const auth = await getSupabaseServerAuthClient();
-  const { error: verifyError } = await auth.auth.verifyOtp({
-    token_hash: link.properties.hashed_token,
-    type: 'magiclink',
-  });
-  if (verifyError) {
-    console.error('[demo-sign-in] verifyOtp failed:', verifyError.message);
-    return toLogin(req);
-  }
+  const session = await mintSessionFor(row.auth_user_id as string, await getSupabaseServerAuthClient());
+  if (!session) return toLogin(req);
 
   // The proxy sends '/' to the role's own landing page.
   return NextResponse.redirect(onSameHost(req, '/'), 303);

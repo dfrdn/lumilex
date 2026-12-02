@@ -7,6 +7,7 @@ const healthy: FirmConfigurationFacts = {
   invoiceSettingsPresent: true,
   invoiceSettingsMissing: [],
   activeTeamCount: 3,
+  activePartnerCount: 1,
 };
 
 describe('firmConfigurationIssues', () => {
@@ -67,7 +68,13 @@ describe('firmConfigurationIssues', () => {
       invoiceSettingsPresent: false,
       invoiceSettingsMissing: [],
       activeTeamCount: 0,
+      activePartnerCount: 0,
     });
     expect(issues).toHaveLength(4);
+  });
+
+  it('flags a firm with staff but no active partner, where any lawyer installs apps', () => {
+    const issues = firmConfigurationIssues({ ...healthy, activePartnerCount: 0 });
+    expect(issues).toEqual(['No active partner — any active lawyer may install apps for the firm']);
   });
 });

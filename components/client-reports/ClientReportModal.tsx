@@ -295,7 +295,7 @@ export default function ClientReportModal({
     const data = await res.json().catch(() => ({}));
     setBusy(null);
     if (!res.ok) {
-      toast.error(data.error || 'Could not send the report');
+      toast.error(data.message || data.error || 'Could not send the report');
       return;
     }
     toast.success(`Report sent to ${toList.join(', ')}`);

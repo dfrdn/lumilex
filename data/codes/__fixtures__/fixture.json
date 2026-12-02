@@ -1,0 +1,49 @@
+{
+ "$schema": "../../../public/schemas/code.v1.json",
+ "format": "lumilex.code/1",
+ "code": "fixture",
+ "provenance": "Invented for lib/content/catalogue.test.ts: a code that registers itself by its file alone. Not law.",
+ "meta": {
+  "id": "fixture",
+  "title": "Fixture Code of the Test Suite",
+  "shortTitle": "Fixture Code",
+  "instrument": "Test Instrument No. 1",
+  "enactedOn": "2026-01-01",
+  "effectiveOn": null,
+  "unit": "section",
+  "edition": "As invented for the tests",
+  "sourceLabel": "The test suite",
+  "sourceUrl": "https://example.org/fixture-code",
+  "position": 99
+ },
+ "app": {
+  "id": "fixture-code",
+  "name": "Fixture Code",
+  "description": "An invented code the tests register to prove a code needs no code edit."
+ },
+ "provisions": [
+  {
+   "number": "1",
+   "formerNumber": null,
+   "heading": "Title",
+   "text": "This invented Code shall be known as the Fixture Code.",
+   "path": ["Title I — General"],
+   "status": "in_force",
+   "versions": [
+    {
+     "seq": 0,
+     "change": "original",
+     "number": "1",
+     "heading": "Title",
+     "text": "This invented Code shall be known as the Fixture Code.",
+     "effectiveOn": null,
+     "instrument": null,
+     "instrumentSection": null,
+     "approvedOn": "2026-01-01",
+     "instrumentUrl": "https://example.org/fixture-code",
+     "note": null
+    }
+   ]
+  }
+ ]
+}

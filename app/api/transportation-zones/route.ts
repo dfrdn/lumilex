@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/session';
 import { getSupabaseServerAuthClient } from '@/lib/supabase-server';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 export async function GET(req: NextRequest) {
   const session = await getSession();
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'liaison');
+  if (notInstalled) return notInstalled;
 
   const includeInactive = req.nextUrl.searchParams.get('all') === '1';
   const supabase = await getSupabaseServerAuthClient();
@@ -25,6 +28,8 @@ export async function POST(req: NextRequest) {
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'liaison');
+  if (notInstalled) return notInstalled;
   const role = session.user.role;
   if (role !== 'finance' && role !== 'super_user') {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });

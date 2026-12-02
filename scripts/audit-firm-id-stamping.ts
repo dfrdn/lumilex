@@ -93,6 +93,19 @@ const CLIENT_FACTORIES: Record<string, ClientKind> = {
   getSupabaseBrowserAuthClient: 'authed',
 };
 
+/**
+ * lib/core takes a CoreContext rather than a client, and writes through
+ * `ctx.db` (lib/core/context.ts). A context is resolved to the kind of the
+ * client inside it: `coreContextForSession(session, db, appId)` holds `db`,
+ * and `coreContextForApi(ctx)` holds the ApiContext's `db` — the app's
+ * service account, authed by the withApi contract below. So a core helper's
+ * insert resolves back to every route that builds the context it was given.
+ */
+const CONTEXT_FACTORIES: Record<string, (call: ts.CallExpression, scope: Scope, seen: Set<string>) => ClientKind> = {
+  coreContextForSession: (call, scope, seen) => (call.arguments[1] ? clientKindOf(call.arguments[1], scope, seen) : 'unknown'),
+  coreContextForApi: () => 'authed',
+};
+
 function unwrap(node: ts.Expression): ts.Expression {
   let cur = node;
   for (;;) {
@@ -202,6 +215,7 @@ function clientKindOf(
         ? callee.name.text
         : null;
     if (name && name in CLIENT_FACTORIES) return CLIENT_FACTORIES[name];
+    if (name && name in CONTEXT_FACTORIES) return CONTEXT_FACTORIES[name](node, scope, seen);
     return 'unknown';
   }
 
@@ -215,6 +229,17 @@ function clientKindOf(
     const kinds = new Set(inits.map((i) => clientKindOf(i, scope, seen)));
     // A name bound to two different clients (or reassigned) is not resolvable.
     return kinds.size === 1 ? [...kinds][0] : 'unknown';
+  }
+
+  if (ts.isPropertyAccessExpression(node)) {
+    const contracted = propertyContractKind(node);
+    if (contracted) return contracted;
+    // `ctx.db` on a CoreContext: the context resolves to its client's kind
+    // (CONTEXT_FACTORIES), through locals and through parameters back to
+    // every caller, like a client does.
+    const base = unwrap(node.expression);
+    if (node.name.text === 'db' && ts.isIdentifier(base)) return clientKindOf(base, scope, seen);
+    return 'unknown';
   }
 
   if (ts.isConditionalExpression(node)) {
@@ -339,7 +364,37 @@ function collectImports(source: ts.SourceFile, file: string, known: Set<string>)
 const CALLBACK_CLIENT_CONTRACTS: Record<string, { property: string; kind: ClientKind }> = {
   forEachActiveFirm: { property: 'db', kind: 'scoped' },
   forEachFirmWithFeature: { property: 'db', kind: 'scoped' },
+  // lib/api/v1/with-api.ts hands every /api/v1 handler `ctx.db`: the app's
+  // service account under RLS. It is a plain PostgREST client with a JWT, like
+  // getSupabaseServerAuthClient(), and stamps nothing.
+  withApi: { property: 'db', kind: 'authed' },
 };
+
+/**
+ * `withApi(endpoint, async (ctx) => … ctx.db.from(t).insert(…) …)`: the
+ * property read off the callback's first parameter, by the same contract as
+ * the destructured `{ db }` form.
+ */
+function propertyContractKind(node: ts.PropertyAccessExpression): ClientKind | null {
+  const base = unwrap(node.expression);
+  if (!ts.isIdentifier(base)) return null;
+  let cur: ts.Node | undefined = node.parent;
+  while (cur) {
+    if (ts.isArrowFunction(cur) || ts.isFunctionExpression(cur)) {
+      const first = cur.parameters[0];
+      if (first && ts.isIdentifier(first.name) && first.name.text === base.text) {
+        const call = cur.parent;
+        if (call && ts.isCallExpression(call) && ts.isIdentifier(call.expression) && call.expression.text in CALLBACK_CLIENT_CONTRACTS) {
+          const contract = CALLBACK_CLIENT_CONTRACTS[call.expression.text];
+          return contract.property === node.name.text ? contract.kind : null;
+        }
+        return null;
+      }
+    }
+    cur = cur.parent;
+  }
+  return null;
+}
 
 /**
  * `forEachActiveFirm(async ({ db }) => … db.from(t).insert(…) …)` → what is

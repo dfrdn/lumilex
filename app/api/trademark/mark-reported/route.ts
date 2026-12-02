@@ -4,6 +4,7 @@ import { getSupabaseServerAuthClient } from '@/lib/supabase-server';
 import { TRADEMARK_SELECT, rowToTrademark } from '@/lib/trademark-row';
 import { owedDues, type DeadlineKind } from '@/lib/trademark-deadlines';
 import type { Trademark } from '@/types/notion';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 
 const ALLOWED_ROLES = new Set(['admin', 'lawyer', 'partner', 'super_user']);
 
@@ -29,6 +30,8 @@ export async function POST(req: NextRequest) {
   if (!session?.user?.notionUserId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'trademarks');
+  if (notInstalled) return notInstalled;
   const role = session.user.role ?? 'lawyer';
   if (!ALLOWED_ROLES.has(role)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });

@@ -41,7 +41,7 @@ export default async function PortalWelcomePage() {
       .select('full_company_name, name')
       .eq('notion_id', session.user.clientId)
       .single(),
-    portalSubjects(db, session.user.clientId),
+    portalSubjects(db, session.firmId, session.user.clientId),
   ]);
 
   const mattersCount = matterIds.length;

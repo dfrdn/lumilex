@@ -1,5 +1,6 @@
 'use client';
 
+import { toast } from 'sonner';
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import useSWR from 'swr';
 import {
@@ -328,7 +329,10 @@ export default function UserManagement() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ personId, field, value }),
       });
-      if (!res.ok) throw new Error('Update failed');
+      if (!res.ok) {
+        const json = await res.json().catch(() => null);
+        throw new Error(json?.message ?? json?.error ?? 'Update failed');
+      }
 
       // Update local state
       setMembers((prev) =>
@@ -338,7 +342,7 @@ export default function UserManagement() {
       );
       return true;
     } catch (err) {
-      console.error(`Failed to update ${field}:`, err);
+      toast.error(err instanceof Error ? err.message : `Could not update ${field}`);
       return false;
     }
   }, [setMembers]);
@@ -478,7 +482,7 @@ export default function UserManagement() {
         }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? 'Failed to add user');
+      if (!res.ok) throw new Error(json.message ?? json.error ?? 'Failed to add user');
       closeModal();
       fetchMembers();
     } catch (err: any) {

@@ -48,6 +48,8 @@ export interface NavPage {
    * Shown only when the firm has at least one of these features
    * (`featuresVisible`). The route redirects without it, so a firm that
    * hasn't bought the feature gets no way in rather than a dead link.
+   * Never written on a page: NAV_AREAS fills it from the app that owns the
+   * page (lib/apps/registry.ts).
    */
   features?: readonly FeatureKey[];
 }

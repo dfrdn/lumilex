@@ -7,7 +7,6 @@ import { currentTeamIds, currentOnly, currentReviewers } from '@/lib/queries/peo
 import { lifecycleOfficeActions } from '@/lib/trademarks/status-refresh';
 import { MADRID_COLUMNS, madridFields } from '@/lib/trademark-row';
 import type {
-  TaskListing,
   MeetingListing,
   HearingListing,
   FilingListing,
@@ -350,26 +349,6 @@ export async function getAllStatusReports(firmId: string): Promise<StatusReportL
 }
 
 // ── Tasks ─────────────────────────────────────────────────────────
-
-export async function getAllTasks(firmId: string): Promise<TaskListing[]> {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const data = await fetchAll(firmId, 'tasks', (q: any) =>
-    q.eq('done', false).neq('status', 'Done').order('due_date', { ascending: true }).order('notion_id'),
-  1000, 'notion_id, notion_url, name, matter_name, due_date, status, priority, done, assignee_ids');
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return data.map((row: any) => ({
-    id: row.notion_id,
-    url: row.notion_url,
-    name: row.name,
-    matter: row.matter_name,
-    dueDate: row.due_date,
-    status: row.status,
-    priority: row.priority,
-    done: row.done,
-    assigneeIds: row.assignee_ids ?? [],
-  }));
-}
 
 // ── Meetings and hearings (Calendar's list tabs, read in a date window) ──
 

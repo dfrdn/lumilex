@@ -22,7 +22,7 @@ export default async function PortalBillingPage() {
   const [{ invoices, payments, deposits }, clientName, subjects] = await Promise.all([
     loadPortalBilling(db, session.user.clientId),
     getPortalClientName(session.firmId, session.user.clientId),
-    portalSubjects(db, session.user.clientId),
+    portalSubjects(db, session.firmId, session.user.clientId),
   ]);
 
   return (

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { randomUUID } from 'crypto';
 import { getSession } from '@/lib/session';
+import { refuseUnlessAppInstalled } from '@/lib/apps/gate';
 import { getSupabaseServerAuthClient } from '@/lib/supabase-server';
 import { getServiceDbForFirm } from '@/lib/tenancy/service-db';
 import { validateBody } from '@/lib/validation';
@@ -47,6 +48,8 @@ async function resolvePersonNames(
 export async function GET(req: NextRequest) {
   const session = await assertAuth();
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'intake');
+  if (notInstalled) return notInstalled;
 
   const params = req.nextUrl.searchParams;
   const singleId = params.get('id');
@@ -181,6 +184,8 @@ const newProspectSchema = z.object({
 export async function POST(req: Request) {
   const session = await assertAuth();
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'intake');
+  if (notInstalled) return notInstalled;
 
   if (!PIPELINE_ROLES.has(session.user.role ?? '')) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
@@ -295,6 +300,8 @@ export async function POST(req: Request) {
 export async function PATCH(req: Request) {
   const session = await assertAuth();
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'intake');
+  if (notInstalled) return notInstalled;
 
   const { id, updates, confirmRename } = await req.json();
   if (!id || !updates) {
@@ -440,6 +447,8 @@ export async function PATCH(req: Request) {
 export async function DELETE(req: Request) {
   const session = await assertAuth();
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const notInstalled = await refuseUnlessAppInstalled(session.firmId, 'intake');
+  if (notInstalled) return notInstalled;
 
   if (!PIPELINE_ROLES.has(session.user?.role ?? '')) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
