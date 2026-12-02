@@ -176,7 +176,7 @@ export const APPS: readonly AppManifest[] = [
 
   // ── Built-in apps ───────────────────────────────────────────────────
   {
-    id: 'liaison', name: 'Liaison', kind: 'builtin', category: 'practice', icon: Eye,
+    id: 'liaison', name: 'Liaison', kind: 'builtin', category: 'firm', icon: Eye,
     description: 'Errands, filings and court runs assigned and closed out, with their transport cost posted to the matter.',
     feature: 'liaison',
     preinstalled: true,
