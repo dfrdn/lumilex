@@ -10,7 +10,7 @@ Lumilex becomes an operating system for law firms. It has a small set of
 **system services** that hold the firm's shared records and enforce its rules,
 and everything a person works in is an **app** on top of them. Lumilex ships
 its own apps: Matters, Deliverables, Calendar, Billing, Drafting Studio,
-Corporate Secretary and the rest. Other developers and lawyers can publish
+Corporations and the rest. Other developers and lawyers can publish
 theirs through a catalog. An app is either **connected** (its code runs on the
 developer's servers and talks to a firm's instance through a public API) or
 **content** (data such as rule sets, codes and templates). Third-party code
@@ -95,7 +95,7 @@ First-party, switched on per firm:
 
 | Group | Apps |
 | --- | --- |
-| Practice areas | Corporate Secretary, Trademarks, Cases, Liaison |
+| Practice areas | Corporations, Trademarks, Cases, Liaison |
 | Drafting and research | Drafting Studio, Red Team, Affidavit Review, Issuances, AI Search, Assistant |
 | Library content | Rules of Court, Labor Code, Revised Corporation Code, deadline rule sets |
 | Client-facing | Client Portal, portal chat, Engagement Proposals and Prospects |
@@ -315,7 +315,7 @@ These hold for every phase and every kind of app:
   existing feature and screen, system apps included.
 - Feature keys, page gating, `/platform` toggles and the consent list derived
   from the registry rather than kept in parallel.
-- Practice areas switchable per firm: Corporate Secretary, Trademarks, Cases,
+- Practice areas switchable per firm: Corporations, Trademarks, Cases,
   Liaison, Proposals, the Library packs.
 - An **Apps** page: what is installed, what each reads, what it sends out.
 - The install rule (partners; admins with a partner's approval; a solo

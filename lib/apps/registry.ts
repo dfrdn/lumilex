@@ -205,7 +205,7 @@ export const APPS: readonly AppManifest[] = [
     sendsOut: [],
   },
   {
-    id: 'corporate-secretary', name: 'Corporate Secretary', kind: 'builtin', category: 'practice', icon: Building2,
+    id: 'corporate-secretary', name: 'Corporations', kind: 'builtin', category: 'practice', icon: Building2,
     description: 'Companies the firm looks after: registrations, officers and stockholders, compliance calendars and client reports.',
     feature: 'corporate_secretary',
     preinstalled: true,

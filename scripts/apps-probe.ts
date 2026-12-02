@@ -338,8 +338,8 @@ const AREA_CHECKS = [
   'a client report cannot be emailed before a partner grants it — 403 disclosure_not_granted',
   'a partner grants the client-report email: 200',
   'control: once granted, the send passes the gate',
-  'control: the portal preview shows the client’s companies while Corporate Secretary is installed',
-  'with Corporate Secretary removed, the portal preview shows no companies',
+  'control: the portal preview shows the client’s companies while Corporations is installed',
+  'with Corporations removed, the portal preview shows no companies',
 ];
 
 async function consentHash(appId: string, cookie: string): Promise<string> {

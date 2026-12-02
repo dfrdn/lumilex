@@ -42,7 +42,7 @@ notifications, settings and the audit log. Everything else is an app, listed
 on the **Apps** page.
 
 - **Built-in apps** ship with Lumilex. The practice areas (Liaison, Cases,
-  Corporate Secretary, Trademarks, Prospects & proposals and the Library) come
+  Corporations, Trademarks, Prospects & proposals and the Library) come
   installed. The rest, such as the client portal, the AI features, SharePoint
   and Word to PDF, are installed when the firm wants them and whoever runs its
   instance has made them available.

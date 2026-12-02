@@ -51,7 +51,7 @@ Buttons appear only when the item is **with you**. Forward handoffs need a **com
 | Install an app (partner, or any lawyer with no active partner) | Apps (`/dashboard/apps`) → **Install** → read where it sends data → tick → **Install** |
 | Approve an admin's app request | Apps → **Requests** (`/dashboard/apps/requests`) → **Review request** → **Approve and install** · or **Decline** |
 | App says **Needs approval** | its card → **Review and approve** (shows only what changed) — off until then |
-| Let the firm email client reports (partner) | Apps → Corporate Secretary or Trademarks → **Details →** → **Allow sending to Resend, the email service** |
+| Let the firm email client reports (partner) | Apps → Corporations or Trademarks → **Details →** → **Allow sending to Resend, the email service** |
 | Connect the firm's own software (partner) | Apps → **Developer API** → **New internal app** → scopes, access level, where the data goes → **Install** |
 | Make an API key | the internal app's page → **Keys** → **New key** → copy it now: **shown once** · **Revoke** stops it at once |
 | Install an app from outside (partner) | **Apps → Catalog** → the app → **Install**, or start from the app · check the **address in bold** and **Verified**/**Not reviewed** → read what it asks for and sends out → **Install** · it re-asks if it later wants more · **Suspended** = a catalog revoked it: remove it |

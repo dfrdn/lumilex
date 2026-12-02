@@ -235,7 +235,7 @@ install an app for a firm, and the operator API refuses a request that tries
 (422). When you set a firm up, sit with a partner while they install what they
 need.
 
-**The practice areas come installed.** Liaison, Cases, Corporate Secretary,
+**The practice areas come installed.** Liaison, Cases, Corporations,
 Trademarks, Prospects & proposals (`intake`) and the Library (`library`) have
 keys of their own (`liaison`, `cases`, `corporate_secretary`, `trademarks`,
 `intake`, `library`). Every firm is entitled to them whatever the config's
@@ -244,7 +244,7 @@ none sends anything outside the firm by being installed. A partner or an
 office administrator may remove one the firm doesn't use; its records stay,
 and installing it again brings them back. Re-running provisioning never puts
 back an area the firm removed.
-Emailing client reports from Corporate Secretary or Trademarks is a separate
+Emailing client reports from Corporations or Trademarks is a separate
 approval a partner gives on the firm's Apps page.
 
 **Blocking an app.** `/platform/apps` lists every app with a switch. Blocking

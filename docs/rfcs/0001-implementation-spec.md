@@ -1631,7 +1631,7 @@ Thirteen crons become sixteen, each fanning out per firm, and CLAUDE.md "Deploy"
 **Decisions, confirmed by the maintainer on 2026-11-29:**
 1. A removes the operator's ability to switch a firm's feature on. This follows the decided rule and is the one place "no behaviour change" bends.
 2. Solo practice means "no active partner", per the decided rule, with a notification and a `/platform` issue as mitigation. The stricter "exactly one active lawyer" variant is available if preferred.
-3. `gate: 'call'` disclosures let practice areas be preinstalled while their client-report email waits for a partner. The alternative is not preinstalling Corporate Secretary or Trademarks for new firms.
+3. `gate: 'call'` disclosures let practice areas be preinstalled while their client-report email waits for a partner. The alternative is not preinstalling Corporations or Trademarks for new firms.
 4. C makes `rule_sets` and `rule_deadlines` tenant tables, closing the cross-firm write in `rule_sets_admin_write`.
 5. Principals are a separate `service_accounts` table with real GoTrue sessions minted server-side and cached sealed, capped below partner. No JWT signing key lives in the app.
 6. The agent review screen is "Suggestions", because `/api/proposals` and "Proposals" are engagement proposals.

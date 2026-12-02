@@ -24,7 +24,7 @@ Orientation deck · every role
 **Everything in Lumilex is an app. Some are always on; the rest are the firm's choice.**
 
 - **System apps** — matters, deliverables, calendar, billing, chat — always on
-- **Practice areas** (Liaison, Cases, Corporate Secretary, Trademarks), plus Prospects & proposals and the Library — come installed
+- **Practice areas** (Liaison, Cases, Corporations, Trademarks), plus Prospects & proposals and the Library — come installed
 - **Everything else** — the client portal, push, SharePoint, every AI feature — only when a partner approves it
 - The **Apps** page shows what is on and what each app sends outside the firm
 

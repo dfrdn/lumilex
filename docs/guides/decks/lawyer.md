@@ -366,7 +366,7 @@ Not started → Drafting → Under Review → Revising ↺ → Finalizing → Pr
 - Practice areas you don't use can go too; their records stay
 - Emailing client reports needs its own **Allow sending to Resend**
 
-<!-- notes: Liaison, Cases, Corporate Secretary, Trademarks, Prospects & proposals and the Library come installed. Removing one hides its pages and drops it from the dashboard, search and the portal; reinstalling brings everything back. Liaison can't be removed while anyone holds a liaison role. The consent screen lists every recipient, what it gets and where — "Outside the Philippines" is highlighted. Apps on one switch (Document analysis and Affidavit Review) go on and off together. Your name, role and exactly what you were shown are kept. super_user can't approve: an approval carries a person's name. If whoever runs your Lumilex blocks an app, it can't be installed but can still be removed. -->
+<!-- notes: Liaison, Cases, Corporations, Trademarks, Prospects & proposals and the Library come installed. Removing one hides its pages and drops it from the dashboard, search and the portal; reinstalling brings everything back. Liaison can't be removed while anyone holds a liaison role. The consent screen lists every recipient, what it gets and where — "Outside the Philippines" is highlighted. Apps on one switch (Document analysis and Affidavit Review) go on and off together. Your name, role and exactly what you were shown are kept. super_user can't approve: an approval carries a person's name. If whoever runs your Lumilex blocks an app, it can't be installed but can still be removed. -->
 
 ---
 

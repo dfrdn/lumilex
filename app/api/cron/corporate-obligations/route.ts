@@ -12,7 +12,7 @@ export const maxDuration = 60;
  * `firm_files` switch says the firm files it, when the period still to fall
  * due isn't on the board yet (lib/corporations/roll-forward.ts). `dryRun=1`
  * reports what it would raise and writes nothing. A firm that has removed
- * Corporate Secretary is listed as skipped, with the reason.
+ * Corporations is listed as skipped, with the reason.
  *
  * Auth: CRON_SECRET via `Authorization: Bearer <secret>`. Service-role
  * throughout — there is no JWT on this path.

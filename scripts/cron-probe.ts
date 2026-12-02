@@ -140,11 +140,11 @@ function staticFanOutCheck(): void {
   record('every CRON_SECRET handler fans out per firm', missing.length === 0,
     `no fan-out and no recorded reason:\n${missing.map((m) => `      ${m}`).join('\n')}`);
 
-  // The practice-area crons (RFC 0001 phase 0c): Corporate Secretary's
-  // obligations roll forward only for firms with it installed, and the stored
+  // The practice-area crons (RFC 0001 phase 0c): a company's filing obligations
+  // roll forward only for firms with Corporations installed, and the stored
   // status refreshes only the subject types whose area is installed.
   const obligations = fs.readFileSync(path.join(ROOT, 'app/api/cron/corporate-obligations/route.ts'), 'utf-8');
-  record('corporate-obligations fans out over Corporate Secretary only',
+  record('corporate-obligations fans out over Corporations only',
     /forEachFirmWithFeature\(\s*'corporate_secretary'/.test(obligations),
     'app/api/cron/corporate-obligations/route.ts does not call forEachFirmWithFeature(\'corporate_secretary\', …)');
   const subjects = fs.readFileSync(path.join(ROOT, 'app/api/cron/subject-status/route.ts'), 'utf-8');
@@ -277,7 +277,7 @@ async function insertEntitledFirm(slug: string, name: string): Promise<string> {
   return id;
 }
 
-/** Corporate Secretary installed and nothing else: Trademarks is off, so its marks are skipped. */
+/** Corporations installed and nothing else: Trademarks is off, so its marks are skipped. */
 async function insertAreasFirm(slug: string, name: string): Promise<string> {
   const id = await insertProbeFirm(slug, name, { corporate_secretary: true });
   const { error } = await service
@@ -418,10 +418,10 @@ async function liveProbe(firms: ProbeFirms): Promise<void> {
     const rows = firmRows(json);
     const off = rows.find((r) => r.firmId === probeFirmId);
     const on = rows.find((r) => r.firmId === firms.areas);
-    record('corporate-obligations lists a firm without Corporate Secretary as skipped',
+    record('corporate-obligations lists a firm without Corporations as skipped',
       status === 200 && !!off && off.skipped === 'not_entitled',
       off ? `HTTP ${status}; firm row: ${JSON.stringify(off)}` : `firm ABSENT — ${text}`);
-    record('control: corporate-obligations runs a firm with Corporate Secretary installed',
+    record('control: corporate-obligations runs a firm with Corporations installed',
       !!on && on.ok === true && on.skipped === undefined,
       on ? `firm row: ${JSON.stringify(on)}` : `firm ABSENT — ${text}`);
   }
